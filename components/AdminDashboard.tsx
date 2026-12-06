@@ -332,7 +332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     onSnapshot(doc(db,'settings','pwaIcon'), snap => { if(snap.exists()) setPwaIcon(snap.data().url || null); });
     setVisitorLoading(true);
     const since = Timestamp.fromDate(new Date(Date.now() - 31 * 24 * 60 * 60 * 1000));
-    const visitsQ = query(collection(db, 'visits'), where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(20000));
+    const visitsQ = query(collection(db, 'visits'), where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(8000));
     onSnapshot(visitsQ, snap => {
       setVisits(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Visit[]);
       setVisitorError(null);
