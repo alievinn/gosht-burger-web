@@ -10,9 +10,12 @@ import {
   getDocs,
   query,
   onSnapshot,
-  orderBy
+  orderBy,
+  where,
+  limit,
+  Timestamp
 } from 'firebase/firestore';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Plus,
@@ -115,8 +118,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [siteLogo, setSiteLogo] = useState<string | null>(null);
   const [heroBg, setHeroBg] = useState<string | null>(null);
   const [pwaIcon, setPwaIcon] = useState<string | null>(null);
-  const [visitorData, setVisitorData] = useState<{date: string; visitors: number; pageviews: number}[]>([]);
+  type Visit = { id: string; visitorId: string; newSession?: boolean; path: string; source: string; device: string; city: string; region?: string; country: string; date: string; hour: number; createdAt?: Timestamp | null };
+  const [visits, setVisits] = useState<Visit[]>([]);
   const [visitorLoading, setVisitorLoading] = useState(false);
+  const [visitorError, setVisitorError] = useState<string | null>(null);
+  const [visitRange, setVisitRange] = useState<'today' | '7' | '30'>('7');
   const [heroSlides, setHeroSlides] = useState<{id: string; url: string; order: number}[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>({
     aboutText: '',
@@ -325,9 +331,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     const unsubSlides = onSnapshot(slidesQ, snap => { setHeroSlides(snap.docs.map(d=>({id:d.id,...d.data()})) as {id:string;url:string;order:number}[]); });
     onSnapshot(doc(db,'settings','pwaIcon'), snap => { if(snap.exists()) setPwaIcon(snap.data().url || null); });
     setVisitorLoading(true);
-    fetch('/api/analytics').then(r=>r.json()).then(data=>{
-      if(data && Array.isArray(data.data)) setVisitorData(data.data.map((d) => ({ date: d.key, visitors: d.uniques||0, pageviews: d.total||0 })));
-    }).catch(()=>{}).finally(()=>setVisitorLoading(false));
+    const since = Timestamp.fromDate(new Date(Date.now() - 31 * 24 * 60 * 60 * 1000));
+    const visitsQ = query(collection(db, 'visits'), where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(20000));
+    onSnapshot(visitsQ, snap => {
+      setVisits(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Visit[]);
+      setVisitorError(null);
+      setVisitorLoading(false);
+    }, err => {
+      console.error('visits error', err);
+      setVisitorError(err?.code === 'permission-denied' ? 'Firestore kuralları "visits" koleksiyonunu okumaya izin vermiyor.' : 'Ziyaret verileri yüklenemedi.');
+      setVisitorLoading(false);
+    });
     onSnapshot(doc(db, 'settings', 'logo'), snap => { if(snap.exists()) setSiteLogo(snap.data().logo || null); });
     onSnapshot(doc(db, 'settings', 'siteConfig'), snap => { if(snap.exists()) setSiteSettings(prev => ({...prev, ...snap.data()})); });
     const unsubCoupons = onSnapshot(couponsQuery, (snapshot) => {
@@ -706,6 +720,40 @@ const saveChanges = async (updated: MenuItem[]) => {
   const totalOrders = filteredOrders.length;
   const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
+  // Ziyaretçi istatistikleri
+  const visitStats = useMemo(() => {
+    const istDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const days = visitRange === 'today' ? 1 : Number(visitRange);
+    const dayKeys: string[] = [];
+    for (let i = days - 1; i >= 0; i--) dayKeys.push(istDate(new Date(Date.now() - i * 86400000)));
+    const keySet = new Set(dayKeys);
+    const list = visits.filter(v => keySet.has(v.date));
+    const uniq = new Set(list.map(v => v.visitorId));
+    const count = (key: (v: Visit) => string) => {
+      const m = new Map<string, { views: number; people: Set<string> }>();
+      list.forEach(v => { const k = key(v) || 'Bilinmiyor'; const e = m.get(k) || { views: 0, people: new Set<string>() }; e.views++; e.people.add(v.visitorId); m.set(k, e); });
+      return [...m.entries()].map(([name, e]) => ({ name, views: e.views, people: e.people.size })).sort((a, b) => b.people - a.people || b.views - a.views);
+    };
+    const hours = Array.from({ length: 24 }, (_, h) => ({ h, people: new Set(list.filter(v => v.hour === h).map(v => v.visitorId)).size, views: list.filter(v => v.hour === h).length }));
+    const daily = dayKeys.map(d => { const dl = list.filter(v => v.date === d); return { date: d, people: new Set(dl.map(v => v.visitorId)).size, views: dl.length }; });
+    const peak = hours.reduce((a, b) => (b.people > a.people ? b : a), hours[0]);
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    const live = new Set(visits.filter(v => v.createdAt && v.createdAt.toMillis() >= cutoff).map(v => v.visitorId)).size;
+    const mobile = list.filter(v => v.device === 'mobile').length;
+    const countryName = (c: string) => { try { return c && c !== '??' ? (new Intl.DisplayNames(['tr'], { type: 'region' }).of(c) || c) : 'Bilinmiyor'; } catch { return c || 'Bilinmiyor'; } };
+    return {
+      views: list.length, people: uniq.size, live, peak,
+      mobilePct: list.length ? Math.round((mobile / list.length) * 100) : 0,
+      hours, daily,
+      cities: count(v => (v.city && v.city !== 'Bilinmiyor' ? v.city + (v.country && v.country !== 'TR' ? ` (${v.country})` : '') : 'Bilinmiyor')).slice(0, 12),
+      countries: count(v => countryName(v.country)).slice(0, 12),
+      sources: count(v => v.source).slice(0, 8),
+      devices: count(v => ({ mobile: 'Mobil', desktop: 'Masaüstü', tablet: 'Tablet' } as Record<string, string>)[v.device] || v.device),
+      recent: visits.slice(0, 15),
+      countryName,
+    };
+  }, [visits, visitRange]);
+
   return (
     <motion.div 
       initial={{ opacity: 0 }}
@@ -870,9 +918,6 @@ const saveChanges = async (updated: MenuItem[]) => {
                 <button type="submit" className="w-full bg-white text-stone-950 py-4 rounded-xl hover:bg-gold uppercase tracking-[0.2em] text-xs font-bold transition-all duration-300 shadow-xl shadow-black/50 mt-4">
                   Giriş Yap
                 </button>
-                <div className="pt-6 text-stone-600 text-[9px] uppercase tracking-[0.2em] font-medium border-t border-white/5">
-                  Kullanıcı: <span className="text-stone-400">Gosht</span> | Şifre: <span className="text-stone-400">gosht2024</span>
-                </div>
               </form>
             </motion.div>
             {activeTab === 'branches' && (
@@ -1463,55 +1508,133 @@ const saveChanges = async (updated: MenuItem[]) => {
             {/* ACCOUNTING TAB */}
             {activeTab === 'visitors' && (
               <div className="p-6 md:p-10 space-y-8">
-                <div>
-                  <h3 className="text-3xl text-white font-serif tracking-tight mb-2">Site Ziyaretçileri</h3>
-                  <p className="text-stone-500 text-sm">Son 7 günlük ziyaretçi ve sayfa görüntüleme verileri</p>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <h3 className="text-3xl text-white font-serif tracking-tight mb-2">Site Ziyaretçileri</h3>
+                    <p className="text-stone-500 text-sm">Hangi şehirden, hangi ülkeden, saat kaçta kaç kişi geldi. Saatler İstanbul saatidir.</p>
+                  </div>
+                  <div className="flex gap-1 bg-stone-900 p-1.5 rounded-2xl border border-white/5">
+                    {([['today', 'Bugün'], ['7', '7 Gün'], ['30', '30 Gün']] as const).map(([k, l]) => (
+                      <button key={k} onClick={() => setVisitRange(k)} className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${visitRange === k ? 'bg-red-900 text-white' : 'text-stone-500 hover:text-white'}`}>{l}</button>
+                    ))}
+                  </div>
                 </div>
+
                 {visitorLoading ? (
                   <div className="flex items-center justify-center py-20">
                     <div className="w-8 h-8 border-2 border-red-900 border-t-transparent rounded-full animate-spin" />
                   </div>
-                ) : visitorData.length === 0 ? (
+                ) : visitorError ? (
+                  <div className="bg-stone-900 rounded-3xl p-10 text-center border border-red-900/40">
+                    <p className="text-white font-medium mb-2">{visitorError}</p>
+                    <p className="text-stone-500 text-sm">Firebase Console → Firestore → Rules bölümünde "visits" koleksiyonu için okuma ve yazma izni verilmelidir.</p>
+                  </div>
+                ) : visitStats.views === 0 ? (
                   <div className="bg-stone-900 rounded-3xl p-12 text-center border border-white/5">
-                    <div className="text-4xl mb-4">📊</div>
-                    <p className="text-white font-medium mb-2">Henüz veri yok</p>
-                    <p className="text-stone-500 text-sm">Vercel Analytics aktif, veriler birkaç dakika içinde görünür.</p>
-                    <p className="text-stone-600 text-xs mt-4">VERCEL_ACCESS_TOKEN environment variable eklenmelidir.</p>
+                    <p className="text-white font-medium mb-2">Bu dönemde henüz ziyaret yok</p>
+                    <p className="text-stone-500 text-sm">Ziyaret kaydı aktif. Siteye gelen her ziyaretçi birkaç saniye içinde burada görünür.</p>
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                      <div className="bg-stone-900 rounded-2xl p-6 border border-white/5">
-                        <p className="text-stone-500 text-xs uppercase tracking-widest mb-2">Toplam Ziyaretçi</p>
-                        <p className="text-white text-3xl font-bold">{visitorData.reduce((a,b)=>a+b.visitors,0).toLocaleString('tr-TR')}</p>
-                        <p className="text-stone-600 text-xs mt-1">Son 7 gün</p>
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                      {[
+                        { l: 'Tekil Ziyaretçi', v: visitStats.people.toLocaleString('tr-TR'), s: visitRange === 'today' ? 'Bugün' : `Son ${visitRange} gün` },
+                        { l: 'Sayfa Görüntüleme', v: visitStats.views.toLocaleString('tr-TR'), s: 'Toplam açılış' },
+                        { l: 'Şu An Sitede', v: visitStats.live.toLocaleString('tr-TR'), s: 'Son 30 dakika', live: true },
+                        { l: 'En Yoğun Saat', v: `${String(visitStats.peak.h).padStart(2, '0')}:00`, s: `${visitStats.peak.people} kişi` },
+                        { l: 'Mobil Oranı', v: `%${visitStats.mobilePct}`, s: 'Telefondan gelen' },
+                      ].map(c => (
+                        <div key={c.l} className="bg-stone-900 rounded-2xl p-5 border border-white/5">
+                          <p className="text-stone-500 text-[10px] uppercase tracking-widest mb-2 flex items-center gap-2">{c.live && <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />}{c.l}</p>
+                          <p className="text-white text-3xl font-bold">{c.v}</p>
+                          <p className="text-stone-600 text-xs mt-1">{c.s}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="bg-stone-900 rounded-3xl border border-white/5 p-6">
+                      <div className="flex justify-between items-baseline mb-6">
+                        <h4 className="text-white font-medium">Saatlere Göre Ziyaretçi</h4>
+                        <span className="text-stone-500 text-xs">Kişi sayısı · İstanbul saati</span>
                       </div>
-                      <div className="bg-stone-900 rounded-2xl p-6 border border-white/5">
-                        <p className="text-stone-500 text-xs uppercase tracking-widest mb-2">Sayfa Görüntüleme</p>
-                        <p className="text-white text-3xl font-bold">{visitorData.reduce((a,b)=>a+b.pageviews,0).toLocaleString('tr-TR')}</p>
-                        <p className="text-stone-600 text-xs mt-1">Son 7 gün</p>
+                      <div className="flex items-end gap-1 h-48">
+                        {visitStats.hours.map(h => {
+                          const max = Math.max(...visitStats.hours.map(x => x.people), 1);
+                          const isPeak = h.h === visitStats.peak.h && h.people > 0;
+                          return (
+                            <div key={h.h} className="flex-1 flex flex-col items-center justify-end h-full group" title={`${String(h.h).padStart(2, '0')}:00 – ${h.people} kişi, ${h.views} görüntüleme`}>
+                              <span className="text-[10px] text-stone-400 mb-1 opacity-0 group-hover:opacity-100">{h.people}</span>
+                              <div className={`w-full rounded-t-md ${isPeak ? 'bg-amber-500' : 'bg-red-900'} group-hover:bg-red-600 transition-colors`} style={{ height: `${Math.max(h.people ? 4 : 1, (h.people / max) * 100)}%` }} />
+                            </div>
+                          );
+                        })}
                       </div>
-                      <div className="bg-stone-900 rounded-2xl p-6 border border-white/5">
-                        <p className="text-stone-500 text-xs uppercase tracking-widest mb-2">Bugünkü Ziyaretçi</p>
-                        <p className="text-white text-3xl font-bold">{(visitorData[visitorData.length-1]?.visitors||0).toLocaleString('tr-TR')}</p>
-                        <p className="text-stone-600 text-xs mt-1">Bugün</p>
+                      <div className="flex gap-1 mt-2">
+                        {visitStats.hours.map(h => <span key={h.h} className="flex-1 text-center text-[9px] text-stone-600">{h.h % 3 === 0 ? String(h.h).padStart(2, '0') : ''}</span>)}
                       </div>
                     </div>
-                    <div className="bg-stone-900 rounded-3xl border border-white/5 overflow-hidden">
-                      <div className="p-6 border-b border-white/5"><h4 className="text-white font-medium">Günlük Detay</h4></div>
-                      <div className="divide-y divide-white/5">
-                        {[...visitorData].reverse().map((d, i) => (
-                          <div key={i} className="flex items-center justify-between px-6 py-4">
-                            <span className="text-stone-400 text-sm">{new Date(d.date).toLocaleDateString('tr-TR', {day:'numeric',month:'long',weekday:'short'})}</span>
-                            <div className="flex items-center gap-6">
-                              <div className="text-right"><p className="text-white font-bold">{d.visitors}</p><p className="text-stone-600 text-[10px]">Ziyaretçi</p></div>
-                              <div className="text-right"><p className="text-white font-bold">{d.pageviews}</p><p className="text-stone-600 text-[10px]">Sayfa</p></div>
-                              <div className="w-20 h-2 bg-stone-800 rounded-full overflow-hidden">
-                                <div className="h-full bg-red-900 rounded-full" style={{width: Math.min(100,(d.visitors/Math.max(...visitorData.map(x=>x.visitors),1))*100)+'%'}} />
+
+                    {visitRange !== 'today' && (
+                      <div className="bg-stone-900 rounded-3xl border border-white/5 p-6">
+                        <h4 className="text-white font-medium mb-6">Günlük Ziyaretçi</h4>
+                        <div className="flex items-end gap-1 h-36">
+                          {visitStats.daily.map(d => {
+                            const max = Math.max(...visitStats.daily.map(x => x.people), 1);
+                            return (
+                              <div key={d.date} className="flex-1 flex flex-col justify-end h-full group" title={`${new Date(d.date + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'short' })} – ${d.people} kişi, ${d.views} görüntüleme`}>
+                                <div className="w-full rounded-t-md bg-red-900 group-hover:bg-red-600 transition-colors" style={{ height: `${Math.max(d.people ? 4 : 1, (d.people / max) * 100)}%` }} />
                               </div>
+                            );
+                          })}
+                        </div>
+                        <div className="flex gap-1 mt-2">
+                          {visitStats.daily.map((d, i) => <span key={d.date} className="flex-1 text-center text-[9px] text-stone-600">{visitStats.daily.length <= 7 || i % 5 === 0 ? new Date(d.date + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) : ''}</span>)}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid md:grid-cols-2 gap-6">
+                      {[
+                        { t: 'Şehirler', rows: visitStats.cities },
+                        { t: 'Ülkeler', rows: visitStats.countries },
+                        { t: 'Nereden Geldiler', rows: visitStats.sources },
+                        { t: 'Cihaz', rows: visitStats.devices },
+                      ].map(box => {
+                        const max = Math.max(...box.rows.map(r => r.people), 1);
+                        return (
+                          <div key={box.t} className="bg-stone-900 rounded-3xl border border-white/5 overflow-hidden">
+                            <div className="p-5 border-b border-white/5 flex justify-between"><h4 className="text-white font-medium">{box.t}</h4><span className="text-stone-600 text-[10px] uppercase tracking-widest">Kişi · Görüntüleme</span></div>
+                            <div className="divide-y divide-white/5">
+                              {box.rows.length === 0 && <p className="px-5 py-4 text-stone-600 text-sm">Veri yok</p>}
+                              {box.rows.map(r => (
+                                <div key={r.name} className="px-5 py-3">
+                                  <div className="flex justify-between text-sm mb-1.5"><span className="text-stone-300 truncate pr-4">{r.name}</span><span className="text-white font-bold whitespace-nowrap">{r.people} <span className="text-stone-600 font-normal">· {r.views}</span></span></div>
+                                  <div className="h-1.5 bg-stone-800 rounded-full overflow-hidden"><div className="h-full bg-red-900 rounded-full" style={{ width: `${(r.people / max) * 100}%` }} /></div>
+                                </div>
+                              ))}
                             </div>
                           </div>
-                        ))}
+                        );
+                      })}
+                    </div>
+
+                    <div className="bg-stone-900 rounded-3xl border border-white/5 overflow-hidden">
+                      <div className="p-5 border-b border-white/5"><h4 className="text-white font-medium">Son Ziyaretler</h4></div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead><tr className="text-stone-500 text-[10px] uppercase tracking-widest text-left"><th className="px-5 py-3 font-medium">Zaman</th><th className="px-5 py-3 font-medium">Şehir</th><th className="px-5 py-3 font-medium">Ülke</th><th className="px-5 py-3 font-medium">Kaynak</th><th className="px-5 py-3 font-medium">Cihaz</th></tr></thead>
+                          <tbody className="divide-y divide-white/5">
+                            {visitStats.recent.map(v => (
+                              <tr key={v.id} className="text-stone-300">
+                                <td className="px-5 py-3 whitespace-nowrap">{v.createdAt ? v.createdAt.toDate().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                                <td className="px-5 py-3">{v.city}</td>
+                                <td className="px-5 py-3">{visitStats.countryName(v.country)}</td>
+                                <td className="px-5 py-3">{v.source}</td>
+                                <td className="px-5 py-3">{({ mobile: 'Mobil', desktop: 'Masaüstü', tablet: 'Tablet' } as Record<string, string>)[v.device] || v.device}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
                   </>
