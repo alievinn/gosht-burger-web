@@ -24,7 +24,7 @@ import { Franchise } from './components/Franchise';
 import { Footer } from './components/Footer';
 import { FeaturedBanner } from './components/FeaturedBanner';
 import { LegalModal, CookieBanner, LegalDoc } from './components/LegalNotice';
-import { useSiteContent } from './content/siteContent';
+import { useSiteContent, useColorMode } from './content/siteContent';
 import { FranchiseModal } from './components/FranchiseModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -38,6 +38,7 @@ const App: React.FC = () => {
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
   const { theme } = useSiteContent();
+  const { mode } = useColorMode();
   useEffect(() => {
     if (theme && theme !== 'klasik') document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
@@ -71,6 +72,12 @@ const App: React.FC = () => {
       setIsAdminOpen(false);
     }
   }, [location.pathname]);
+
+  // Açık mod: admin paneli her zaman koyu kalır
+  useEffect(() => {
+    if (mode === 'light' && !isAdminOpen) document.documentElement.dataset.mode = 'light';
+    else delete document.documentElement.dataset.mode;
+  }, [mode, isAdminOpen]);
 
   // Ziyaretçi takibi: sayfa açılışını /api/track'e bildirir (admin ve PWA hariç)
   useEffect(() => {
