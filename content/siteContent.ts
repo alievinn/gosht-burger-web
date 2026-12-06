@@ -17,8 +17,12 @@ export const THEMES: { id: ThemeId; name: string; desc: string; swatch: [string,
 export interface TitleText { title: string; desc: string }
 export interface PromoCard { eyebrow: string; title: string; text: string; image: string }
 
+export type ColorMode = 'dark' | 'light' | 'auto';
+
 export interface SiteContent {
   theme: ThemeId;
+  mode: ColorMode;
+  modeToggle: boolean;
   featured: {
     enabled: boolean;
     bannerImage: string;
@@ -49,6 +53,8 @@ export interface SiteContent {
 
 export const DEFAULT_CONTENT: SiteContent = {
   theme: 'klasik',
+  mode: 'dark',
+  modeToggle: true,
   featured: {
     enabled: true,
     bannerImage: '/images/one-cikan-burgerler.webp',
@@ -145,6 +151,8 @@ export const mergeContent = (data: any): SiteContent => {
   const D = DEFAULT_CONTENT;
   return {
     theme: THEMES.some(t => t.id === d.theme) ? d.theme : D.theme,
+    mode: ['dark', 'light', 'auto'].includes(d.mode) ? d.mode : D.mode,
+    modeToggle: typeof d.modeToggle === 'boolean' ? d.modeToggle : D.modeToggle,
     featured: {
       ...D.featured, ...f,
       cards: nonEmpty<PromoCard>(f.cards, D.featured.cards),
@@ -199,4 +207,33 @@ export const parseLegal = (text: string): { h?: string; p: string }[] => {
     else out.push({ p: lines.join(' ') });
   });
   return out;
+};
+
+// ---- Açık / koyu mod ----
+const MODE_KEY = 'gosht_mode';
+const modeListeners = new Set<() => void>();
+export const getVisitorMode = (): 'dark' | 'light' | null => {
+  try { const v = localStorage.getItem(MODE_KEY); return v === 'dark' || v === 'light' ? v : null; } catch { return null; }
+};
+export const setVisitorMode = (m: 'dark' | 'light') => {
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* yoksay */ }
+  modeListeners.forEach(l => l());
+};
+const systemPrefersLight = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches;
+
+// Sitede geçerli olan modu döndürür: ziyaretçi seçimi (izin varsa) > admin varsayılanı
+export const useColorMode = (): { mode: 'dark' | 'light'; toggle: () => void; canToggle: boolean } => {
+  const content = useSiteContent();
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force(x => x + 1);
+    modeListeners.add(l);
+    const mq = window.matchMedia?.('(prefers-color-scheme: light)');
+    mq?.addEventListener?.('change', l);
+    return () => { modeListeners.delete(l); mq?.removeEventListener?.('change', l); };
+  }, []);
+  const visitor = content.modeToggle ? getVisitorMode() : null;
+  const base = content.mode === 'auto' ? (systemPrefersLight() ? 'light' : 'dark') : content.mode;
+  const mode = visitor || base;
+  return { mode, canToggle: content.modeToggle, toggle: () => setVisitorMode(mode === 'dark' ? 'light' : 'dark') };
 };
