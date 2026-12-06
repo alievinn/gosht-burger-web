@@ -25,6 +25,7 @@ import { Footer } from './components/Footer';
 import { FeaturedBanner } from './components/FeaturedBanner';
 import { LegalModal, CookieBanner, LegalDoc } from './components/LegalNotice';
 import { useSiteContent, useColorMode } from './content/siteContent';
+import { saveMyOrder } from './services/myOrders';
 import { FranchiseModal } from './components/FranchiseModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -220,7 +221,7 @@ setMenuItems(items);
     const orderId = `ORD-${Date.now()}`;
 
     try {
-      await addDoc(collection(db, 'orders'), {
+      const newOrderRef = await addDoc(collection(db, 'orders'), {
         orderId,
         customer: customerInfo,
         items: cart,
@@ -230,6 +231,7 @@ setMenuItems(items);
         createdAt: serverTimestamp(),
       });
 
+      saveMyOrder(newOrderRef.id);
       setCart([]);
       return { success: true, orderId };
     } catch (error) {

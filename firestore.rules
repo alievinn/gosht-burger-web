@@ -1,0 +1,52 @@
+rules_version = '2';
+// Gosht Burger – Firestore güvenlik kuralları
+// Müşteriler: menü/şube/ayarları okuyabilir; sipariş, mesaj, başvuru, geri bildirim GÖNDEREBİLİR ama okuyamaz.
+// Admin (yalnızca listedeki Firebase hesapları): her şeyi okuyup yönetebilir.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in [
+        'rZDRSYc8tSeavAuuxWRinRjKoXx2',
+        '6y7JZH6v8eQdRhepfBTBY1gMj912'
+      ];
+    }
+    // Aşırı büyük belgeleri engelle (spam / kötüye kullanım)
+    function smallDoc(maxKeys) {
+      return request.resource.data.size() <= maxKeys;
+    }
+
+    // Herkese açık içerik: okunur, yalnızca admin değiştirir
+    match /settings/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /products/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /branches/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /heroSlides/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // Kuponlar: okunur; müşteri yalnızca kullanım sayısını 1 artırabilir
+    match /coupons/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
+                    && request.resource.data.usageCount == resource.data.get('usageCount', 0) + 1;
+    }
+
+    // Siparişler: müşteri oluşturur; kimliğini bilen cihaz tek siparişi görebilir; liste yalnızca admin
+    match /orders/{id} {
+      allow create: if smallDoc(40);
+      allow get: if true;
+      allow list, update, delete: if isAdmin();
+    }
+
+    // Müşteriden gelen formlar: gönderilebilir, yalnızca admin okur/yönetir
+    match /messages/{id}              { allow create: if smallDoc(20); allow read, update, delete: if isAdmin(); }
+    match /franchiseApplications/{id} { allow create: if smallDoc(25); allow read, update, delete: if isAdmin(); }
+    match /feedbacks/{id}             { allow create: if smallDoc(20); allow read, update, delete: if isAdmin(); }
+    match /ai_chats/{id}              { allow create: if smallDoc(5);  allow read, update, delete: if isAdmin(); }
+    match /visits/{id}                { allow create: if smallDoc(15); allow read, update, delete: if isAdmin(); }
+
+    // Diğer her şey (sadakat hesapları, yedekler, eski koleksiyonlar): yalnızca admin
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
