@@ -4,6 +4,37 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore/lite';
 
+// --- Koruma: yalnızca kendi sitemiz + hız sınırı ---
+const ALLOWED = [/^https:\/\/(www\.)?goshtburger\.com$/, /^https:\/\/gosht-burger-web[a-z0-9-]*\.vercel\.app$/, /^http:\/\/localhost(:\d+)?$/];
+
+const gHeader = (req: any, name: string): string => {
+  const v = req.headers?.[name];
+  return (Array.isArray(v) ? v[0] : v) || '';
+};
+
+const fromOurSite = (req: any): boolean => {
+  const origin = gHeader(req, 'origin');
+  if (origin) return ALLOWED.some(r => r.test(origin));
+  const ref = gHeader(req, 'referer');
+  try { return !!ref && ALLOWED.some(r => r.test(new URL(ref).origin)); } catch { return false; }
+};
+
+const clientIp = (req: any): string =>
+  gHeader(req, 'x-real-ip') || gHeader(req, 'x-forwarded-for').split(',')[0].trim() || 'unknown';
+
+// Sunucu örneği başına bellek içi sayaç (en iyi çaba; kötüye kullanımı büyük ölçüde keser)
+const buckets = new Map<string, number[]>();
+const rateLimited = (key: string, limit: number, windowMs: number): boolean => {
+  const now = Date.now();
+  const hits = (buckets.get(key) || []).filter(t => now - t < windowMs);
+  hits.push(now);
+  buckets.set(key, hits);
+  if (buckets.size > 5000) buckets.clear();
+  return hits.length > limit;
+};
+
+
+
 const firebaseConfig = {
   apiKey: 'AIzaSyCul1YZODlCWmHDrELouCoye5o1Iuq3SlQ',
   authDomain: 'gosht-burger-web.firebaseapp.com',
@@ -29,6 +60,9 @@ const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) :
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).end();
+
+  if (!fromOurSite(req)) return res.status(204).end();
+  if (rateLimited('track:' + clientIp(req), 30, 60_000)) return res.status(204).end();
 
   const ua = header(req, 'user-agent');
   if (!ua || BOT_RE.test(ua)) return res.status(204).end();
