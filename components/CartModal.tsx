@@ -4,6 +4,7 @@ import { X, Trash2, Plus, Minus, ArrowLeft, CheckCircle2, ShoppingBag, CreditCar
 import { CartItem, Order, SiteSettings, LoyaltyAccount, Coupon } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { doc, onSnapshot, collection, addDoc, getDocs, updateDoc, increment } from 'firebase/firestore';
+import { saveMyOrder } from '../services/myOrders';
 import { db } from '../services/firebase';
 
 interface CartModalProps {
@@ -214,7 +215,8 @@ const order: Order = {
 
    try {
   const cleanOrder = JSON.parse(JSON.stringify(order));
-await addDoc(collection(db, 'orders'), cleanOrder);
+const newOrderRef = await addDoc(collection(db, 'orders'), cleanOrder);
+  saveMyOrder(newOrderRef.id);
   window.dispatchEvent(new Event('orders-updated'));
 
   // Email bildirimi gönder

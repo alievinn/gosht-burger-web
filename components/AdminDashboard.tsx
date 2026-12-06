@@ -1,4 +1,5 @@
-import { db } from '../services/firebase';
+import { db, auth, ADMIN_UIDS } from '../services/firebase';
+import { signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -86,12 +87,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginInfo, setLoginInfo] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [newBranch, setNewBranch] = useState({ name: '', address: '', phone: '', hours: '', isActive: true });
   useEffect(() => {
-    const savedAuth = localStorage.getItem('admin_auth') === 'true';
-    if (savedAuth) setIsAuthenticated(true);
+    // Firebase oturumu: yalnızca yetkili admin hesapları panele girebilir
+    try { localStorage.removeItem('admin_auth'); } catch { /* eski giriş işaretini temizle */ }
+    const unsubAuth = onAuthStateChanged(auth, u => {
+      const ok = !!u && ADMIN_UIDS.includes(u.uid);
+      setIsAuthenticated(ok);
+      setAdminEmail(ok ? (u!.email || '') : '');
+      if (u && !ok) { signOut(auth); setLoginError('Bu hesabın admin paneline erişim yetkisi yok.'); }
+    });
+    return () => unsubAuth();
   }, []);
 
   // Menu State
@@ -525,24 +537,34 @@ const saveSettings = async () => {
   }
 };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError(''); setLoginInfo('');
+    setLoggingIn(true);
+    try {
+      await signInWithEmailAndPassword(auth, username.trim(), password);
+      setPassword('');
+    } catch (err: any) {
+      const code = err?.code || '';
+      setLoginError(code === 'auth/too-many-requests'
+        ? 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.'
+        : 'E-posta veya şifre hatalı.');
+    } finally { setLoggingIn(false); }
+  };
 
-    if (
-      username.trim().toLowerCase() === 'gosht' &&
-      password.trim() === 'gosht2024'
-    ) {
-      localStorage.setItem('admin_auth', 'true');
-      setIsAuthenticated(true);
-    } else {
-      alert('Hatalı kullanıcı adı veya şifre!');
-    }
+  const handleResetPassword = async () => {
+    setLoginError(''); setLoginInfo('');
+    if (!username.trim()) { setLoginError('Önce e-posta adresinizi yazın.'); return; }
+    try {
+      await sendPasswordResetEmail(auth, username.trim());
+      setLoginInfo('Şifre sıfırlama bağlantısı e-posta adresinize gönderildi (gereksiz/spam klasörünü de kontrol edin).');
+    } catch { setLoginError('Sıfırlama e-postası gönderilemedi. E-posta adresini kontrol edin.'); }
   };
 
   const handleLogout = () => {
     if (confirm('Çıkış yapmak istediğinize emin misiniz?')) {
       setIsAuthenticated(false);
-      localStorage.removeItem('admin_auth');
+      signOut(auth);
       setUsername('');
       setPassword('');
     }
@@ -896,15 +918,16 @@ const saveChanges = async (updated: MenuItem[]) => {
 
               <form onSubmit={handleLogin} className="space-y-5">
                 <div className="space-y-2 text-left">
-                  <label className="text-[10px] uppercase tracking-widest text-stone-500 font-bold ml-1">Kullanıcı Adı</label>
+                  <label className="text-[10px] uppercase tracking-widest text-stone-500 font-bold ml-1">E-posta</label>
                   <input 
-                    type="text" 
-                    placeholder="Gosht" 
+                    type="email" 
+                    placeholder="admin@ornek.com" 
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     autoCapitalize="none"
                     autoCorrect="off"
-                    autoComplete="off"
+                    autoComplete="username"
+                    required
                     className="w-full bg-stone-950 border border-white/5 p-4 text-white rounded-xl focus:border-gold outline-none transition-all placeholder:text-stone-800"
                   />
                 </div>
@@ -915,12 +938,18 @@ const saveChanges = async (updated: MenuItem[]) => {
                     placeholder="••••••••" 
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="off"
+                    autoComplete="current-password"
+                    required
                     className="w-full bg-stone-950 border border-white/5 p-4 text-white rounded-xl focus:border-gold outline-none transition-all placeholder:text-stone-800"
                   />
                 </div>
-                <button type="submit" className="w-full bg-white text-stone-950 py-4 rounded-xl hover:bg-gold uppercase tracking-[0.2em] text-xs font-bold transition-all duration-300 shadow-xl shadow-black/50 mt-4">
-                  Giriş Yap
+                {loginError && <p role="alert" className="text-left text-sm text-red-400">{loginError}</p>}
+                {loginInfo && <p className="text-left text-sm text-emerald-400">{loginInfo}</p>}
+                <button type="submit" disabled={loggingIn} className="w-full bg-white text-stone-950 py-4 rounded-xl hover:bg-gold uppercase tracking-[0.2em] text-xs font-bold transition-all duration-300 shadow-xl shadow-black/50 mt-4 disabled:opacity-60">
+                  {loggingIn ? 'Giriş yapılıyor…' : 'Giriş Yap'}
+                </button>
+                <button type="button" onClick={handleResetPassword} className="w-full text-stone-500 hover:text-white text-xs transition-colors">
+                  Şifremi unuttum
                 </button>
               </form>
             </motion.div>
@@ -2812,48 +2841,21 @@ const saveChanges = async (updated: MenuItem[]) => {
                   </div>
                 </div>
 
-                {/* Credentials Change */}
+                {/* Hesap güvenliği */}
                 <div className="bg-stone-900 p-10 border border-white/5 rounded-3xl shadow-2xl">
-                  <div className="flex items-center gap-4 mb-10">
+                  <div className="flex items-center gap-4 mb-6">
                     <div className="w-10 h-10 bg-red-900/20 rounded-xl flex items-center justify-center border border-red-900/30"><Lock size={20} className="text-red-600" /></div>
-                    <h4 className="text-white serif text-2xl tracking-tight">Kullanıcı Adı & Şifre</h4>
+                    <h4 className="text-white serif text-2xl tracking-tight">Hesap ve Şifre</h4>
                   </div>
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div>
-                      <label className="text-[10px] text-stone-500 uppercase tracking-[0.2em] font-bold block mb-3 ml-1">Yeni Kullanıcı Adı</label>
-                      <input id="new-username" type="text" placeholder="Yeni kullanıcı adı"
-                        className="w-full bg-stone-950 border border-white/5 text-white p-4 rounded-2xl focus:border-red-900/50 outline-none transition-all font-light" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-stone-500 uppercase tracking-[0.2em] font-bold block mb-3 ml-1">Yeni Şifre</label>
-                      <input id="new-password" type="password" placeholder="Yeni şifre"
-                        className="w-full bg-stone-950 border border-white/5 text-white p-4 rounded-2xl focus:border-red-900/50 outline-none transition-all font-light" />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-stone-500 uppercase tracking-[0.2em] font-bold block mb-3 ml-1">Şifreyi Onayla</label>
-                      <input id="confirm-password" type="password" placeholder="Şifreyi tekrar girin"
-                        className="w-full bg-stone-950 border border-white/5 text-white p-4 rounded-2xl focus:border-red-900/50 outline-none transition-all font-light" />
-                    </div>
-                    <div className="flex items-end">
-                      <button onClick={async () => {
-                        const u = (document.getElementById('new-username') as HTMLInputElement).value.trim();
-                        const p = (document.getElementById('new-password') as HTMLInputElement).value;
-                        const c = (document.getElementById('confirm-password') as HTMLInputElement).value;
-                        if (p && p !== c) return alert('Şifreler eşleşmiyor!');
-                        if (!u && !p) return alert('En az birini doldurun.');
-                        const data: Record<string,string> = {};
-                        if (u) data.username = u;
-                        if (p) data.password = btoa(p);
-                        await setDoc(doc(db, 'settings', 'adminCredentials'), data, { merge: true });
-                        alert('Güncellendi ✅ Bir sonraki girişte yeni bilgilerinizi kullanın.');
-                        (document.getElementById('new-username') as HTMLInputElement).value = '';
-                        (document.getElementById('new-password') as HTMLInputElement).value = '';
-                        (document.getElementById('confirm-password') as HTMLInputElement).value = '';
-                      }} className="w-full bg-red-900 text-white py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:bg-red-800 transition-all">
-                        Güncelle
-                      </button>
-                    </div>
-                  </div>
+                  <p className="text-stone-400 text-sm font-light leading-relaxed mb-6">
+                    Panele <span className="text-white">{adminEmail || 'admin hesabınızla'}</span> ile giriş yaptınız. Şifrenizi değiştirmek için e-postanıza güvenli bir sıfırlama bağlantısı gönderin.
+                  </p>
+                  <button onClick={async () => {
+                    try { await sendPasswordResetEmail(auth, adminEmail); alert('Şifre değiştirme bağlantısı ' + adminEmail + ' adresine gönderildi.'); }
+                    catch { alert('E-posta gönderilemedi, lütfen tekrar deneyin.'); }
+                  }} className="bg-red-900 text-white px-8 py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:bg-red-800 transition-all">
+                    Şifre Değiştirme E-postası Gönder
+                  </button>
                 </div>
 
                 {/* Save Button */}

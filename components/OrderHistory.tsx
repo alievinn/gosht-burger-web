@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Phone, Search, ShoppingBag, ChevronDown, ChevronUp } from 'lucide-react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
+import { getMyOrderIds } from '../services/myOrders';
 import { db } from '../services/firebase';
 import { Order } from '../types';
 
@@ -26,12 +27,14 @@ export const OrderHistory: React.FC<OrderHistoryProps> = ({ isOpen, onClose }) =
     if (!phone.trim() || phone.trim().length < 7) return;
     setLoading(true); setSearched(false);
     try {
-      const snap = await getDocs(query(collection(db,'orders'), where('customer.phone','==',phone.trim())));
-      let found = snap.docs.map(d=>({id:d.id,...d.data()} as Order));
-      if (found.length === 0) {
-        const snap2 = await getDocs(query(collection(db,'orders'), where('customer.phone','==','0'+phone.trim().replace(/^0/,''))));
-        found = snap2.docs.map(d=>({id:d.id,...d.data()} as Order));
-      }
+      // Yalnızca bu cihazdan verilen siparişler, telefon numarası eşleşirse gösterilir
+      const digits = (v: string) => (v || '').replace(/\D/g, '').replace(/^90/, '').replace(/^0/, '');
+      const want = digits(phone);
+      const docs = await Promise.all(getMyOrderIds().map(id => getDoc(doc(db, 'orders', id)).catch(() => null)));
+      const found = docs
+        .filter((d): d is NonNullable<typeof d> => !!d && d.exists())
+        .map(d => ({ id: d.id, ...d.data() } as Order))
+        .filter(o => digits((o as any).customer?.phone || (o as any).customer_phone) === want);
       found.sort((a,b)=>b.timestamp-a.timestamp);
       setOrders(found);
     } catch { setOrders([]); }
@@ -50,7 +53,7 @@ export const OrderHistory: React.FC<OrderHistoryProps> = ({ isOpen, onClose }) =
             <div className="flex items-center justify-between p-6 border-b border-white/5 shrink-0">
               <div>
                 <h2 className="text-white font-serif text-xl">Siparişlerim</h2>
-                <p className="text-stone-500 text-xs mt-0.5">Telefon numaranızla siparişlerinizi görün</p>
+                <p className="text-stone-500 text-xs mt-0.5">Bu cihazdan verdiğiniz siparişleri telefon numaranızla görün</p>
               </div>
               <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-stone-900 text-stone-400 hover:text-white transition-colors">
                 <X size={16} />
@@ -80,7 +83,7 @@ export const OrderHistory: React.FC<OrderHistoryProps> = ({ isOpen, onClose }) =
               {searched && orders.length === 0 && (
                 <div className="text-center py-12 text-stone-600">
                   <ShoppingBag size={36} className="mx-auto mb-3 opacity-30"/>
-                  <p className="text-sm">Bu numara ile sipariş bulunamadı</p>
+                  <p className="text-sm">Bu cihazdan bu numarayla verilmiş sipariş bulunamadı</p>
                 </div>
               )}
               {orders.map(order => {
