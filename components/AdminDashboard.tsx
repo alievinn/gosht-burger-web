@@ -53,6 +53,7 @@ import {
 } from '../types';
 import { MENU_ITEMS } from '../constants';
 import { motion } from 'motion/react';
+import { AppearanceSettings } from './AppearanceSettings';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -65,6 +66,8 @@ interface AdminDashboardProps {
   | 'orders'
   | 'accounting'
   | 'settings'
+  | 'appearance'
+  | 'visitors'
   | 'messages'
   | 'franchise'
   | 'loyalty'
@@ -784,6 +787,7 @@ const saveChanges = async (updated: MenuItem[]) => {
               { id: 'loyalty', label: 'Sadakat Sistemi', icon: Star },
               { id: 'campaigns', label: 'Kampanyalar', icon: Ticket },
               { id: 'feedbacks', label: 'Geri Bildirimler', icon: MessageSquare },
+              { id: 'appearance', label: 'Görünüm & İçerik', icon: Sparkles },
               { id: 'settings', label: 'Site Ayarları', icon: Edit2 },
               { id: 'branches', label: 'Şubeler', icon: Building2 },
             ].map((tab) => (
@@ -853,6 +857,7 @@ const saveChanges = async (updated: MenuItem[]) => {
               { id: 'loyalty', label: 'Sadakat' },
               { id: 'campaigns', label: 'Kampanya' },
               { id: 'feedbacks', label: 'Geri Bildirim' },
+              { id: 'appearance', label: 'Görünüm' },
               { id: 'settings', label: 'Ayarlar' },
               { id: 'branches', label: 'Şubeler' },
             ].map((tab) => (
@@ -1036,6 +1041,7 @@ const saveChanges = async (updated: MenuItem[]) => {
                   {activeTab === 'franchise' && 'Franchise Başvuruları'}
                   {activeTab === 'loyalty' && 'Sadakat Sistemi'}
                   {activeTab === 'settings' && 'Site Ayarları'}
+                  {activeTab === 'appearance' && 'Görünüm & İçerik'}
                 </h2>
                 <p className="text-stone-500 text-sm mt-2 font-light tracking-wide">
                   {activeTab === 'menu' && 'Ürünlerinizi ekleyin, düzenleyin veya silin.'}
@@ -1045,6 +1051,7 @@ const saveChanges = async (updated: MenuItem[]) => {
                   {activeTab === 'franchise' && 'Yeni iş ortaklığı başvurularını değerlendirin.'}
                   {activeTab === 'loyalty' && 'Müşteri puanlarını ve sadakat programını yönetin.'}
                   {activeTab === 'settings' && 'Sitenin genel görünümünü ve bilgilerini güncelleyin.'}
+                  {activeTab === 'appearance' && 'Site temasını, öne çıkanları, franchise sayfasını ve KVKK metinlerini düzenleyin.'}
                 </p>
               </div>
               
@@ -2128,6 +2135,8 @@ const saveChanges = async (updated: MenuItem[]) => {
             )}
 
             {/* SETTINGS TAB */}
+            {activeTab === 'appearance' && <AppearanceSettings />}
+
             {activeTab === 'settings' && (
               <div className="space-y-12 animate-fade-in">
                 <div className="bg-stone-900 p-10 border border-white/5 rounded-3xl shadow-2xl">

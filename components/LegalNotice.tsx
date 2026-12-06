@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { enableAnalytics } from '../services/firebase';
+import { useSiteContent, parseLegal } from '../content/siteContent';
 
 export type LegalDoc = 'kvkk' | 'cerez';
 
@@ -10,31 +11,10 @@ const readConsent = (): string | null => {
   try { return localStorage.getItem(CONSENT_KEY); } catch { return null; }
 };
 
-// KVKK Aydınlatma Metni ve Çerez Politikası (taslak: hukuki kontrolden geçirilmesi önerilir)
-const DOCS: Record<LegalDoc, { title: string; body: { h?: string; p: string }[] }> = {
-  kvkk: {
-    title: 'KVKK Aydınlatma Metni',
-    body: [
-      { p: '6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") uyarınca, veri sorumlusu sıfatıyla Gosht Burger ("GOSHT") olarak kişisel verilerinizi aşağıda açıklanan kapsamda işlemekteyiz.' },
-      { h: 'İşlenen kişisel veriler', p: 'Sipariş, sadakat programı, iletişim ve franchise başvuru formları aracılığıyla paylaştığınız ad-soyad, telefon numarası, e-posta adresi, teslimat adresi ve sipariş bilgileri; site kullanımına ilişkin anonim istatistik verileri (şehir, ülke, cihaz türü, ziyaret saati). IP adresiniz ziyaret istatistiklerinde saklanmaz.' },
-      { h: 'İşleme amaçları', p: 'Siparişlerinizin alınması, hazırlanması ve teslimi; sadakat puanlarınızın takibi; talep, öneri ve şikâyetlerinizin yanıtlanması; franchise başvurularının değerlendirilmesi; hizmet kalitesinin ve web sitesinin geliştirilmesi; yasal yükümlülüklerin yerine getirilmesi.' },
-      { h: 'Hukuki sebepler', p: 'Kişisel verileriniz KVKK m.5/2 kapsamında bir sözleşmenin kurulması veya ifası, hukuki yükümlülüğün yerine getirilmesi ve meşru menfaat hukuki sebeplerine; analitik çerezler bakımından ise açık rızanıza dayanılarak işlenir.' },
-      { h: 'Aktarım', p: 'Verileriniz, hizmetin sunulması için gerekli olduğu ölçüde barındırma ve altyapı hizmeti aldığımız tedarikçilerle (ör. Google Firebase, Vercel) ve yasal zorunluluk hâlinde yetkili kamu kurumlarıyla paylaşılabilir. Bu tedarikçilerin sunucuları yurt dışında bulunabilir.' },
-      { h: 'Haklarınız', p: 'KVKK m.11 uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme, işlemeye itiraz etme ve zararın giderilmesini talep etme haklarına sahipsiniz. Başvurularınızı goshtburger1@gmail.com adresine veya Gap Mah. 2511 Sk. Cafeler Cd., Merkez / Batman adresine iletebilirsiniz.' },
-    ],
-  },
-  cerez: {
-    title: 'Çerez Politikası',
-    body: [
-      { p: 'Web sitemizde, sitenin çalışması için zorunlu olan tarayıcı depolama alanlarını (sepetiniz, oturum bilgisi gibi) ve yalnızca onay vermeniz hâlinde Google Analytics (Firebase) analitik çerezlerini kullanırız.' },
-      { h: 'Zorunlu', p: 'Sepet içeriği, sadakat oturumu ve tercihlerinizin hatırlanması için kullanılır. Bu alanlar olmadan site düzgün çalışmaz.' },
-      { h: 'Analitik (isteğe bağlı)', p: 'Ziyaretçi sayısını ve site kullanımını anlamamıza yardımcı olur. "Yalnızca zorunlu" seçeneğini seçerseniz analitik çerezler yüklenmez. Anonim ziyaret sayımı (şehir, ülke, saat) çerez kullanmadan yapılır.' },
-      { h: 'Tercihinizi değiştirme', p: 'Tarayıcınızın ayarlarından site verilerini silerek tercihinizi sıfırlayabilir ve bu bildirimi yeniden görebilirsiniz.' },
-    ],
-  },
-};
+const TITLES: Record<LegalDoc, string> = { kvkk: 'KVKK Aydınlatma Metni', cerez: 'Çerez Politikası' };
 
 export const LegalModal: React.FC<{ doc: LegalDoc | null; onClose: () => void }> = ({ doc, onClose }) => {
+  const { legal } = useSiteContent();
   useEffect(() => {
     if (!doc) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -42,7 +22,7 @@ export const LegalModal: React.FC<{ doc: LegalDoc | null; onClose: () => void }>
     return () => window.removeEventListener('keydown', onKey);
   }, [doc, onClose]);
   if (!doc) return null;
-  const d = DOCS[doc];
+  const d = { title: TITLES[doc], body: parseLegal(doc === 'kvkk' ? legal.kvkkText : legal.cookieText) };
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={d.title}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
@@ -64,10 +44,11 @@ export const LegalModal: React.FC<{ doc: LegalDoc | null; onClose: () => void }>
 
 export const CookieBanner: React.FC<{ onOpenDoc: (d: LegalDoc) => void }> = ({ onOpenDoc }) => {
   const [consent, setConsent] = useState<string | null>(() => readConsent());
+  const { legal } = useSiteContent();
 
   useEffect(() => { if (consent === 'all') enableAnalytics(); }, [consent]);
 
-  if (consent) return null;
+  if (consent || !legal.cookieBanner) return null;
   const choose = (v: 'all' | 'essential') => {
     try { localStorage.setItem(CONSENT_KEY, v); } catch { /* yoksay */ }
     setConsent(v);
