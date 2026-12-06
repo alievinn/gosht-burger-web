@@ -12,8 +12,15 @@ import { doc, onSnapshot, addDoc, collection, serverTimestamp } from 'firebase/f
 import { db } from '../services/firebase';
 import { Logo } from './Logo';
 import { SiteSettings } from '../types';
+import type { LegalDoc } from './LegalNotice';
 
-export const Footer: React.FC = () => {
+interface FooterProps {
+  onOpenFeedback?: () => void;
+  onOpenDoc?: (d: LegalDoc) => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onOpenFeedback, onOpenDoc }) => {
+  const [kvkkOk, setKvkkOk] = useState(false);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [formState, setFormState] = useState({
     name: '',
@@ -44,6 +51,7 @@ export const Footer: React.FC = () => {
 
 const handleSubmit = async (e: React.FormEvent) => {
   e.preventDefault();
+  if (!kvkkOk) return;
   setIsSubmitting(true);
 
   try {
@@ -56,6 +64,7 @@ const handleSubmit = async (e: React.FormEvent) => {
 
     setSubmitStatus('success');
     setFormState({ name: '', email: '', subject: '', message: '' });
+    setKvkkOk(false);
     setTimeout(() => setSubmitStatus('idle'), 3000);
   } catch (e) {
     console.error('Error sending message:', e);
@@ -69,8 +78,13 @@ const handleSubmit = async (e: React.FormEvent) => {
     { label: 'Ana Sayfa', href: '#home' },
     { label: 'GOSHT MENÜ', href: '#menu' },
     { label: 'Hakkımızda', href: '#about' },
+    { label: 'Şubelerimiz', href: '#branches' },
     { label: 'Franchise', href: '#franchise' },
   ];
+  const shortDesc = settings?.footerDescription && settings.footerDescription.length <= 220
+    ? settings.footerDescription
+    : "Batman'ın kalbinde, gerçek burger tutkusuyla doğduk. Her gün taze çekilen %100 dana döş ve imza GOSHT soslarıyla.";
+  const year = new Date().getFullYear();
 
   return (
     <footer
@@ -85,8 +99,7 @@ const handleSubmit = async (e: React.FormEvent) => {
             <Logo size="lg" />
 
             <p className="max-w-md text-base font-light leading-relaxed tracking-wide text-stone-500">
-              {settings?.footerDescription ||
-                "Batman'ın kalbinde, gerçek burger tutkusuyla doğduk. Her ısırıkta kaliteyi ve zanaatı hissettirmek için buradayız."}
+              {shortDesc}
             </p>
 
             <div className="flex space-x-6">
@@ -131,7 +144,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                   <MapPin size={18} className="text-red-700" />
                 </div>
                 <span className="whitespace-pre-wrap pt-1 text-sm font-light leading-relaxed text-stone-400">
-                  {settings?.contactAddress || 'Gap Mah. Cafeler Cd.\nMerkez, Batman'}
+                  {settings?.contactAddress || 'Gap Mah. 2511 Sk. Cafeler Cd.\nÖzel Bilgin Koleji yanı, Merkez / Batman'}
                 </span>
               </div>
 
@@ -140,7 +153,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                   <Phone size={18} className="text-red-700" />
                 </div>
                 <a
-                  href={`tel:${settings?.contactPhone || '+905078641672'}`}
+                  href={`tel:${(settings?.contactPhone || '+905078641672').replace(/\s/g, '')}`}
                   className="text-sm font-light text-stone-400 transition-colors hover:text-white"
                 >
                   {settings?.contactPhone || '0507 864 16 72'}
@@ -203,15 +216,23 @@ const handleSubmit = async (e: React.FormEvent) => {
                 className="w-full resize-none rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-white outline-none transition-all placeholder:text-stone-600 focus:border-brand-red"
               />
 
+              <label className="flex items-start gap-3 text-xs leading-relaxed text-stone-500">
+                <input type="checkbox" checked={kvkkOk} onChange={e => setKvkkOk(e.target.checked)} required
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-red-800" />
+                <span>
+                  <button type="button" onClick={() => onOpenDoc?.('kvkk')} className="text-stone-300 underline underline-offset-2 hover:text-white">KVKK Aydınlatma Metni</button>'ni okudum; mesajıma yanıt verilmesi için bilgilerimin işlenmesini kabul ediyorum.
+                </span>
+              </label>
+
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !kvkkOk}
                 className={`flex w-full items-center justify-center gap-2 rounded-xl py-4 text-xs font-bold uppercase tracking-[0.2em] shadow-xl transition-all duration-300 ${
                   submitStatus === 'success'
                     ? 'bg-emerald-600 text-white'
                     : submitStatus === 'error'
                     ? 'bg-red-600 text-white'
-                    : 'bg-brand-red text-white hover:bg-brand-light'
+                    : 'bg-brand-red text-white hover:bg-brand-light disabled:opacity-50 disabled:cursor-not-allowed'
                 }`}
               >
                 {isSubmitting
@@ -244,12 +265,25 @@ const handleSubmit = async (e: React.FormEvent) => {
                   </a>
                 </li>
               ))}
+              {onOpenFeedback && (
+                <li>
+                  <button type="button" onClick={onOpenFeedback}
+                    className="group flex items-center gap-2 text-sm font-medium uppercase tracking-[0.2em] text-stone-500 transition-colors hover:text-brand-red">
+                    Geri Bildirim
+                    <ArrowUpRight size={12} className="-translate-y-1 opacity-0 transition-all group-hover:opacity-100" />
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>
 
         <div className="mt-20 flex flex-col items-center justify-between gap-6 border-t border-white/5 pt-10 text-[10px] font-medium uppercase tracking-[0.3em] text-stone-600 md:flex-row">
-          <p>{settings?.footerCopyright || '© 2024 GOSHT BURGER. CRAFTED WITH PASSION.'}</p>
+          <p>© {year} GOSHT BURGER. TÜM HAKLARI SAKLIDIR.</p>
+          <div className="flex flex-wrap items-center justify-center gap-6">
+            <button type="button" onClick={() => onOpenDoc?.('kvkk')} className="uppercase tracking-[0.3em] hover:text-stone-300">KVKK Aydınlatma Metni</button>
+            <button type="button" onClick={() => onOpenDoc?.('cerez')} className="uppercase tracking-[0.3em] hover:text-stone-300">Çerez Politikası</button>
+          </div>
         </div>
       </div>
     </footer>

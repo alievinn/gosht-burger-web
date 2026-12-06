@@ -61,7 +61,6 @@ export const MenuSection: React.FC<MenuSectionProps> = ({ onAddToCart, items }) 
                     </div>
                   </div>
                   <div className="flex flex-col flex-1 p-5">
-                    <span className="text-[9px] text-red-500 uppercase tracking-widest font-bold mb-1">{item.category}</span>
                     <h3 className="text-white font-serif text-xl leading-tight mb-2">{item.name}</h3>
                     <p className="text-stone-500 text-sm font-light leading-relaxed mb-4 flex-1 line-clamp-2">{item.description}</p>
                     {item.variants && item.variants.length > 0 && (

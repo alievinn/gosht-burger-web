@@ -1,4 +1,3 @@
-console.log('DOGRU ADMINDASHBOARD CALISTI');
 import { db } from '../services/firebase';
 import {
   collection,
