@@ -63,6 +63,33 @@ const App: React.FC = () => {
     }
   }, [location.pathname]);
 
+  // Ziyaretçi takibi: sayfa açılışını /api/track'e bildirir (admin ve PWA hariç)
+  useEffect(() => {
+    if (isPWA || location.pathname === '/gosht-yonetim-2026') return;
+    try {
+      let vid = localStorage.getItem('gosht_vid');
+      if (!vid) {
+        vid = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+        localStorage.setItem('gosht_vid', vid);
+      }
+      const ns = !sessionStorage.getItem('gosht_sess');
+      sessionStorage.setItem('gosht_sess', '1');
+      const utm = new URLSearchParams(window.location.search).get('utm_source') || '';
+      fetch('/api/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          vid, ns, utm,
+          path: location.pathname,
+          ref: document.referrer || '',
+          w: window.innerWidth,
+          lang: navigator.language || '',
+        }),
+      }).catch(() => {});
+    } catch { /* tarayıcı depolamayı engelliyorsa sessizce geç */ }
+  }, [location.pathname]);
+
   useEffect(() => {
     const branchesQuery = query(collection(db, 'branches'));
     const unsubscribeBranches = onSnapshot(branchesQuery, (snapshot) => {
