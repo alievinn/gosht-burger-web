@@ -7,9 +7,12 @@ import { motion, AnimatePresence } from 'motion/react';
 interface FranchiseModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenKvkk?: () => void;
 }
 
-export const FranchiseModal: React.FC<FranchiseModalProps> = ({ isOpen, onClose }) => {
+export const FranchiseModal: React.FC<FranchiseModalProps> = ({ isOpen, onClose, onOpenKvkk }) => {
+  const [kvkkOk, setKvkkOk] = useState(false);
+  const [error, setError] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
@@ -18,15 +21,22 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({ isOpen, onClose 
     email: '',
     city: '',
     budget: '2.000.000 ₺ - 3.000.000 ₺',
+    locationStatus: 'Henüz yok, arıyorum',
+    experience: 'Yok',
     message: ''
   });
 
 const handleSubmit = async (e: React.FormEvent) => {
   e.preventDefault();
+  if (!kvkkOk) { setError('Devam etmek için KVKK onay kutusunu işaretleyin.'); return; }
+  setError('');
   setIsSubmitting(true);
   try {
     await addDoc(collection(db, 'franchiseApplications'), {
       ...formData,
+      // Admin panelinde görünmesi için ek bilgiler mesajın başına da eklenir
+      message: `Lokasyon: ${formData.locationStatus} | Sektör deneyimi: ${formData.experience}` + (formData.message ? `\n${formData.message}` : ''),
+      kvkkConsent: true,
       id: Date.now().toString(),
       timestamp: Date.now(),
       status: 'new'
@@ -34,7 +44,7 @@ const handleSubmit = async (e: React.FormEvent) => {
     setIsSubmitted(true);
   } catch (error) {
     console.error("Franchise başvuru hatası:", error);
-    alert('Başvuru gönderilirken bir hata oluştu. Lütfen tekrar deneyin.');
+    setError('Başvuru gönderilemedi. Lütfen tekrar deneyin ya da WhatsApp üzerinden bize yazın.');
   } finally {
     setIsSubmitting(false);
   }
@@ -100,7 +110,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                                 value={formData.name}
                                 onChange={(e) => setFormData({...formData, name: e.target.value})}
                                 className="w-full bg-stone-950 border border-white/5 rounded-xl px-5 py-4 text-white focus:outline-none focus:border-gold transition-all placeholder:text-stone-800 text-sm" 
-                                placeholder="John Doe" 
+                                placeholder="Adınız Soyadınız" autoComplete="name" 
                             />
                         </div>
                         <div className="space-y-2">
@@ -113,7 +123,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                                 value={formData.phone}
                                 onChange={(e) => setFormData({...formData, phone: e.target.value})}
                                 className="w-full bg-stone-950 border border-white/5 rounded-xl px-5 py-4 text-white focus:outline-none focus:border-gold transition-all placeholder:text-stone-800 text-sm" 
-                                placeholder="05xx xxx xx xx" 
+                                placeholder="05xx xxx xx xx" autoComplete="tel" 
                             />
                         </div>
                     </div>
@@ -127,7 +137,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                             value={formData.email}
                             onChange={(e) => setFormData({...formData, email: e.target.value})}
                             className="w-full bg-stone-950 border border-white/5 rounded-xl px-5 py-4 text-white focus:outline-none focus:border-gold transition-all placeholder:text-stone-800 text-sm" 
-                            placeholder="email@example.com" 
+                            placeholder="ornek@eposta.com" autoComplete="email" 
                         />
                     </div>
                 </div>
@@ -169,6 +179,37 @@ const handleSubmit = async (e: React.FormEvent) => {
                         </div>
                     </div>
 
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-2">
+                            <label className="flex items-center gap-2 text-stone-500 text-[10px] uppercase tracking-widest font-bold ml-1">
+                                <Building2 size={12} /> Lokasyon Durumu
+                            </label>
+                            <select
+                                value={formData.locationStatus}
+                                onChange={(e) => setFormData({...formData, locationStatus: e.target.value})}
+                                className="w-full bg-stone-950 border border-white/5 rounded-xl px-5 py-4 text-white focus:outline-none focus:border-gold transition-all text-sm appearance-none cursor-pointer"
+                            >
+                                <option>Henüz yok, arıyorum</option>
+                                <option>Kiralık/satılık bir yer buldum</option>
+                                <option>Kendime ait bir yer var</option>
+                            </select>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="flex items-center gap-2 text-stone-500 text-[10px] uppercase tracking-widest font-bold ml-1">
+                                <User size={12} /> Restoran / Gıda Deneyimi
+                            </label>
+                            <select
+                                value={formData.experience}
+                                onChange={(e) => setFormData({...formData, experience: e.target.value})}
+                                className="w-full bg-stone-950 border border-white/5 rounded-xl px-5 py-4 text-white focus:outline-none focus:border-gold transition-all text-sm appearance-none cursor-pointer"
+                            >
+                                <option>Yok</option>
+                                <option>1–3 yıl</option>
+                                <option>3 yıldan fazla</option>
+                            </select>
+                        </div>
+                    </div>
+
                     <div className="space-y-2">
                         <label className="flex items-center gap-2 text-stone-500 text-[10px] uppercase tracking-widest font-bold ml-1">
                           <MessageSquare size={12} /> Ek Notlar
@@ -183,7 +224,14 @@ const handleSubmit = async (e: React.FormEvent) => {
                     </div>
                 </div>
 
-                <div className="pt-6">
+                <div className="pt-2 space-y-5">
+                    <label className="flex items-start gap-3 text-xs leading-relaxed text-stone-500">
+                        <input type="checkbox" checked={kvkkOk} onChange={(e) => setKvkkOk(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-red-800" />
+                        <span>
+                            <button type="button" onClick={onOpenKvkk} className="text-stone-300 underline underline-offset-2 hover:text-white">KVKK Aydınlatma Metni</button>'ni okudum; başvurumun değerlendirilmesi için bilgilerimin işlenmesini kabul ediyorum.
+                        </span>
+                    </label>
+                    {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
                      <button 
                         type="submit" 
                         disabled={isSubmitting}
@@ -191,7 +239,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                     >
                         {isSubmitting ? 'Gönderiliyor...' : 'Başvuruyu Gönder'}
                     </button>
-                    <p className="text-center text-stone-600 text-[10px] uppercase tracking-widest mt-6 font-medium">Başvurunuz gizlilik politikamız çerçevesinde değerlendirilecektir.</p>
+                    <p className="text-center text-stone-600 text-[10px] uppercase tracking-widest font-medium">Bilgileriniz yalnızca franchise başvurunuzun değerlendirilmesi için kullanılır.</p>
                 </div>
               </motion.form>
             ) : (
