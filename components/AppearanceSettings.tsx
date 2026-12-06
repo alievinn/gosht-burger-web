@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
-import { Check, Plus, Trash2, Save, Upload, RotateCcw, Palette, Image as ImageIcon, Building2, ShieldCheck, ArrowUp, ArrowDown } from 'lucide-react';
-import { DEFAULT_CONTENT, SiteContent, THEMES, ThemeId, useSiteContent } from '../content/siteContent';
+import { Check, Plus, Trash2, Save, Upload, RotateCcw, Palette, Sun, Moon, Monitor, Image as ImageIcon, Building2, ShieldCheck, ArrowUp, ArrowDown } from 'lucide-react';
+import { DEFAULT_CONTENT, SiteContent, THEMES, ThemeId, ColorMode, useSiteContent } from '../content/siteContent';
 
 // ---------- küçük yardımcı bileşenler ----------
 const inputCls = 'w-full bg-stone-950 border border-white/5 text-white p-3.5 rounded-xl focus:border-red-900/60 outline-none transition-all text-sm font-light';
@@ -157,10 +157,12 @@ export const AppearanceSettings: React.FC = () => {
   const save = async (key: SectionKey) => {
     setSaving(key); setError('');
     try {
-      const value = draft[key];
-      const size = new Blob([JSON.stringify(value)]).size;
+      const payload: Record<string, unknown> = key === 'theme'
+        ? { theme: draft.theme, mode: draft.mode, modeToggle: draft.modeToggle }
+        : { [key]: draft[key] };
+      const size = new Blob([JSON.stringify(payload)]).size;
       if (size > 700_000) throw new Error('Görseller çok büyük. Daha küçük bir görsel yükleyin.');
-      await setDoc(doc(db, 'settings', 'siteConfig'), { [key]: value }, { merge: true });
+      await setDoc(doc(db, 'settings', 'siteConfig'), payload, { merge: true });
       setSaved(key); setTimeout(() => setSaved(null), 2500);
     } catch (e: any) {
       setError(e?.message || 'Kaydedilemedi, lütfen tekrar deneyin.');
@@ -177,7 +179,25 @@ export const AppearanceSettings: React.FC = () => {
       {error && <div className="bg-red-950/50 border border-red-900/50 text-red-200 text-sm rounded-2xl px-5 py-4">{error}</div>}
 
       {/* TEMA */}
-      <Card icon={Palette} title="Site Teması" desc="Seçtiğiniz renk modu tüm siteye anında uygulanır." onSave={() => save('theme')} saving={saving === 'theme'} saved={saved === 'theme'}>
+      <Card icon={Palette} title="Site Teması" desc="Renk teması ve açık/koyu mod. Kaydettiğinizde tüm siteye anında uygulanır." onSave={() => save('theme')} saving={saving === 'theme'} saved={saved === 'theme'}>
+        <div>
+          <label className={labelCls}>Varsayılan görünüm</label>
+          <div className="grid grid-cols-3 gap-3">
+            {([['dark', 'Koyu mod', Moon], ['light', 'Açık mod', Sun], ['auto', 'Cihaza göre', Monitor]] as [ColorMode, string, React.ElementType][]).map(([id, name, Icon]) => {
+              const active = draft.mode === id;
+              return (
+                <button key={id} type="button" onClick={() => setDraft(d => ({ ...d, mode: id }))}
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-4 transition-all ${active ? 'border-white/60 bg-stone-950 ring-2 ring-white/20 text-white' : 'border-white/5 bg-stone-950/60 text-stone-400 hover:border-white/20'}`}>
+                  <span className={`flex h-12 w-full items-center justify-center rounded-xl ${id === 'light' ? 'bg-stone-100 text-stone-800' : id === 'dark' ? 'bg-stone-800 text-stone-100' : 'bg-gradient-to-r from-stone-100 to-stone-800 text-stone-500'}`}><Icon size={20} /></span>
+                  <span className="text-sm font-medium">{name}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-stone-600 text-xs mt-2 ml-1">"Cihaza göre" seçilirse ziyaretçinin telefon/bilgisayar ayarı kullanılır. Admin paneli her zaman koyu görünür.</p>
+        </div>
+        <Toggle label="Ziyaretçiler menüdeki ☀/☾ düğmesiyle mod değiştirebilsin" checked={draft.modeToggle} onChange={v => setDraft(d => ({ ...d, modeToggle: v }))} />
+        <label className={labelCls + ' !mb-0 pt-2'}>Renk teması</label>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {THEMES.map(t => {
             const active = draft.theme === t.id;

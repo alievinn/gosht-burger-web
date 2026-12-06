@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Menu, X, Instagram, Music, MessageCircle, ShoppingBag, Star, ClipboardList } from 'lucide-react';
+import { ModeToggle } from './ModeToggle';
 import { Logo } from './Logo';
 import { SiteSettings } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -121,6 +122,8 @@ export const Navbar: React.FC<NavbarProps> = ({ cartCount = 0, onOpenCart, onOpe
             </button>
           )}
 
+          <ModeToggle />
+
           {onOpenCart && (
             <button 
               onClick={onOpenCart}
@@ -146,7 +149,8 @@ export const Navbar: React.FC<NavbarProps> = ({ cartCount = 0, onOpenCart, onOpe
         </div>
 
         {/* Mobile Right Section (Socials + Menu Toggle) */}
-        <div className="lg:hidden flex items-center gap-6">
+        <div className="lg:hidden flex items-center gap-4">
+          <ModeToggle size={20} />
           {onOpenCart && (
             <button 
               onClick={onOpenCart}
