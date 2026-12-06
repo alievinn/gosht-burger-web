@@ -22,6 +22,8 @@ import { MenuSection } from './components/MenuSection';
 import { About } from './components/About';
 import { Franchise } from './components/Franchise';
 import { Footer } from './components/Footer';
+import { FeaturedBanner } from './components/FeaturedBanner';
+import { LegalModal, CookieBanner, LegalDoc } from './components/LegalNotice';
 import { FranchiseModal } from './components/FranchiseModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -33,6 +35,7 @@ import { Branch, CartItem, MenuItem, SiteSettings } from './types';
 const App: React.FC = () => {
   const [isFranchiseOpen, setIsFranchiseOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const isPWA = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -250,6 +253,7 @@ setMenuItems(items);
 
       <main>
         <Hero />
+        <FeaturedBanner />
         <MenuSection items={menuItems} onAddToCart={handleAddToCart} />
         <About />
         
@@ -260,22 +264,13 @@ setMenuItems(items);
       <Analytics />
 
       <div id="contact" className="scroll-mt-28">
-        <Footer />
+        <Footer onOpenFeedback={() => setIsFeedbackOpen(true)} onOpenDoc={setLegalDoc} />
       </div>
 
     
 
-      <motion.button
-        initial={{ x: -100, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        onClick={() => setIsFeedbackOpen(true)}
-        className="group fixed bottom-6 left-6 z-40 flex items-center gap-3 rounded-full border border-white/10 bg-stone-900/80 px-6 py-4 text-white shadow-2xl backdrop-blur-md transition-all hover:bg-red-900"
-      >
-        <div className="rounded-lg bg-red-900 p-2 transition-colors group-hover:bg-white group-hover:text-red-900">
-          <MessageSquare size={18} />
-        </div>
-        <span className="text-xs font-bold uppercase tracking-[0.2em]">Geri Bildirim</span>
-      </motion.button>
+      <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
+      {!isAdminOpen && <CookieBanner onOpenDoc={setLegalDoc} />}
 
       <AnimatePresence>
         {isFranchiseOpen && (
