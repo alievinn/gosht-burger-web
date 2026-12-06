@@ -13,3 +13,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+
+// Google Analytics (Firebase) – yedek ziyaretçi istatistiği
+import { getAnalytics, isSupported } from "firebase/analytics";
+isSupported().then(ok => { if (ok) getAnalytics(app); }).catch(() => {});
