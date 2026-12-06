@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCul1YZODlCWmHDrELouCoye5o1Iuq3SlQ",
@@ -13,6 +14,10 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+// Admin paneline girebilecek Firebase kullanıcıları (Firestore kurallarında da aynı liste var)
+export const ADMIN_UIDS = ["rZDRSYc8tSeavAuuxWRinRjKoXx2", "6y7JZH6v8eQdRhepfBTBY1gMj912"];
 
 // Google Analytics (Firebase) – yedek ziyaretçi istatistiği
 import { getAnalytics, isSupported } from "firebase/analytics";
