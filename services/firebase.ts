@@ -16,4 +16,10 @@ export const db = getFirestore(app);
 
 // Google Analytics (Firebase) – yedek ziyaretçi istatistiği
 import { getAnalytics, isSupported } from "firebase/analytics";
-isSupported().then(ok => { if (ok) getAnalytics(app); }).catch(() => {});
+// Yalnızca çerez onayı verildiğinde başlatılır (bkz. components/LegalNotice.tsx)
+let analyticsStarted = false;
+export const enableAnalytics = () => {
+  if (analyticsStarted) return;
+  analyticsStarted = true;
+  isSupported().then(ok => { if (ok) getAnalytics(app); }).catch(() => {});
+};
