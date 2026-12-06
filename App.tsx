@@ -277,6 +277,7 @@ setMenuItems(items);
           <FranchiseModal
             isOpen={isFranchiseOpen}
             onClose={() => setIsFranchiseOpen(false)}
+            onOpenKvkk={() => setLegalDoc('kvkk')}
           />
         )}
       </AnimatePresence>
