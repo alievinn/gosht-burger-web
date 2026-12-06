@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MenuItem, Category } from '../types';
+import { MenuItem } from '../types';
 import { ShoppingBag, Star, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 
@@ -8,19 +8,12 @@ interface MenuSectionProps {
   items: MenuItem[];
 }
 
-const CATEGORIES = ['Tümü', ...Object.values(Category)] as const;
-
 export const MenuSection: React.FC<MenuSectionProps> = ({ onAddToCart, items }) => {
-  const [activeCategory, setActiveCategory] = useState<string>('Tümü');
   const [addedItems, setAddedItems] = useState<Record<string, boolean>>({});
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const shouldReduceMotion = useReducedMotion();
 
-  const visibleItems = items.filter(item => {
-    if ((item as any).hidden) return false;
-    if (activeCategory === 'Tümü') return true;
-    return item.category === activeCategory;
-  });
+  const visibleItems = items.filter(item => !(item as any).hidden);
 
   const handleAdd = (item: MenuItem) => {
     const variantId = selectedVariants[item.id];
@@ -32,26 +25,8 @@ export const MenuSection: React.FC<MenuSectionProps> = ({ onAddToCart, items }) 
   };
 
   return (
-    <section id="menu" className="py-24 md:py-32 bg-stone-950 relative scroll-mt-20">
+    <section id="menu" className="py-16 md:py-24 bg-stone-950 relative scroll-mt-20">
       <div className="max-w-7xl mx-auto px-4 md:px-8">
-        <div className="mb-16 md:mb-20">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-8 h-px bg-red-600" />
-            <span className="text-red-500 text-[11px] uppercase tracking-[0.35em] font-bold">Menü</span>
-          </div>
-          <h2 className="text-4xl md:text-6xl font-serif text-white tracking-tight mb-4">İmza Lezzetler</h2>
-          <p className="text-stone-500 text-sm md:text-base font-light max-w-md">Her ürün günlük taze hazırlanır. %100 dana döş, özel soslar, GOSHT kalitesi.</p>
-        </div>
-        <div className="flex gap-2 mb-12 overflow-x-auto pb-2">
-          {CATEGORIES.map(cat => (
-            <button key={cat} onClick={() => setActiveCategory(cat)}
-              className={`shrink-0 px-5 py-2.5 text-[11px] uppercase font-bold tracking-[0.2em] rounded-full border transition-all duration-300 ${
-                activeCategory === cat ? 'bg-red-900 border-red-900 text-white shadow-lg shadow-red-900/30' : 'border-white/10 text-stone-400 hover:border-white/30 hover:text-white'
-              }`}>
-              {cat}
-            </button>
-          ))}
-        </div>
         <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
           <AnimatePresence mode="popLayout">
             {visibleItems.map(item => {
