@@ -24,6 +24,7 @@ import { Franchise } from './components/Franchise';
 import { Footer } from './components/Footer';
 import { FeaturedBanner } from './components/FeaturedBanner';
 import { LegalModal, CookieBanner, LegalDoc } from './components/LegalNotice';
+import { useSiteContent } from './content/siteContent';
 import { FranchiseModal } from './components/FranchiseModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -36,6 +37,11 @@ const App: React.FC = () => {
   const [isFranchiseOpen, setIsFranchiseOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
+  const { theme } = useSiteContent();
+  useEffect(() => {
+    if (theme && theme !== 'klasik') document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+  }, [theme]);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const isPWA = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
   const [isCartOpen, setIsCartOpen] = useState(false);
