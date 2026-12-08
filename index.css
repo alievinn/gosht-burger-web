@@ -195,3 +195,7 @@ html[data-mode="light"] :is([class~="from-red-900"], [class~="from-amber-400"], 
 }
 /* Görsel üzerindeki koyu geçişler açık modda yumuşak kalsın */
 html[data-mode="light"] #home img { opacity: .55; }
+
+/* Yatay kaydırmada çubuğu gizle */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

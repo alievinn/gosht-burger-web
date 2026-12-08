@@ -23,6 +23,7 @@ import { About } from './components/About';
 import { Franchise } from './components/Franchise';
 import { Footer } from './components/Footer';
 import { FeaturedBanner } from './components/FeaturedBanner';
+import { MobileActionBar } from './components/MobileActionBar';
 import { LegalModal, CookieBanner, LegalDoc } from './components/LegalNotice';
 import { useSiteContent, useColorMode } from './content/siteContent';
 import { saveMyOrder } from './services/myOrders';
@@ -276,9 +277,17 @@ setMenuItems(items);
         <Franchise onOpenFranchise={() => setIsFranchiseOpen(true)} />
       </main>
       <AIChat />
+      {!isAdminOpen && !isCartOpen && (
+        <MobileActionBar
+          cartCount={cart.reduce((a, b) => a + b.quantity, 0)}
+          cartTotal={cart.reduce((sum, item: any) => sum + (item.selectedVariant ? item.selectedVariant.price : item.price) * item.quantity, 0)}
+          onOpenCart={() => setIsCartOpen(true)}
+          branches={branches}
+        />
+      )}
       <Analytics />
 
-      <div id="contact" className="scroll-mt-28">
+      <div id="contact" className="scroll-mt-28 pb-20 lg:pb-0">
         <Footer onOpenFeedback={() => setIsFeedbackOpen(true)} onOpenDoc={setLegalDoc} />
       </div>
 
