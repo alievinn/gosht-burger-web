@@ -76,7 +76,7 @@ export const Navbar: React.FC<NavbarProps> = ({ cartCount = 0, onOpenCart, onOpe
   return (
     <>
     <nav className={`fixed top-0 left-0 w-full z-50 transition-all duration-500 ${
-      isScrolled ? 'py-4 bg-transparent' : 'py-8 bg-transparent'
+      isScrolled ? 'py-2 md:py-3 bg-stone-950/85 backdrop-blur-md border-b border-white/5 shadow-lg shadow-black/30' : 'py-4 md:py-8 bg-transparent'
     }`}>
       <div className="container mx-auto px-6 flex justify-between items-center">
         {/* Brand / Logo Area */}

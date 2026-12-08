@@ -143,7 +143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
     aboutLabel: 'Mirasımız',
     aboutTitle: "Batman'ın En İştah Açıcı Sokaklarından...",
     aboutQuote: '“Gerçek burgerin ateşini herkese hissettirmek.”',
-    aboutFeatures: 'Daily Fresh Beef – Her gün taze çekilen dana döş\nÖzel GOSHT Sosları – Trüf, barbekü ve özel acı soslar\nPremium Sunum & Packaging\nHızlı, sıcak ve güvenilir servis\nHijyen ve kalite odaklı mutfak standartları',
+    aboutFeatures: 'Günlük Taze Et – Her gün taze çekilen dana döş\nÖzel GOSHT Sosları – Trüf, barbekü ve özel acı soslar\nPremium Sunum & Packaging\nHızlı, sıcak ve güvenilir servis\nHijyen ve kalite odaklı mutfak standartları',
     aboutImage1: null,
     aboutImage2: null,
     franchiseText: '',

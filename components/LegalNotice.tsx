@@ -54,16 +54,17 @@ export const CookieBanner: React.FC<{ onOpenDoc: (d: LegalDoc) => void }> = ({ o
     setConsent(v);
   };
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[110] p-4 md:p-6">
-      <div className="mx-auto flex max-w-4xl flex-col gap-4 rounded-2xl border border-white/10 bg-stone-900/95 p-5 shadow-2xl backdrop-blur-md md:flex-row md:items-center md:gap-6">
-        <p className="flex-1 text-sm leading-relaxed text-stone-300">
-          Sitemizi geliştirmek için, onay verirseniz analitik çerezler kullanıyoruz. Ayrıntılar için{' '}
-          <button onClick={() => onOpenDoc('cerez')} className="text-white underline underline-offset-2 hover:text-red-400">Çerez Politikası</button> ve{' '}
-          <button onClick={() => onOpenDoc('kvkk')} className="text-white underline underline-offset-2 hover:text-red-400">KVKK Aydınlatma Metni</button>.
+    <div className="fixed inset-x-0 z-[110] px-3 md:p-6 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] lg:bottom-0">
+      <div className="mx-auto flex max-w-4xl flex-row items-center gap-3 rounded-2xl border border-white/10 bg-stone-900/95 p-3 shadow-2xl backdrop-blur-md md:gap-6 md:p-5">
+        <p className="flex-1 text-[11px] leading-snug text-stone-300 md:text-sm md:leading-relaxed">
+          <span className="md:hidden">Onay verirseniz analitik çerez kullanırız. </span>
+          <span className="hidden md:inline">Sitemizi geliştirmek için, onay verirseniz analitik çerezler kullanıyoruz. Ayrıntılar için </span>
+          <button onClick={() => onOpenDoc('cerez')} className="text-white underline underline-offset-2 hover:text-red-400">Çerez Politikası</button>
+          <span className="hidden md:inline"> ve <button onClick={() => onOpenDoc('kvkk')} className="text-white underline underline-offset-2 hover:text-red-400">KVKK Aydınlatma Metni</button></span>.
         </p>
-        <div className="flex shrink-0 gap-2">
-          <button onClick={() => choose('essential')} className="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-stone-300 hover:border-white/40 hover:text-white">Yalnızca zorunlu</button>
-          <button onClick={() => choose('all')} className="rounded-xl bg-red-900 px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-red-800">Kabul et</button>
+        <div className="flex shrink-0 gap-1.5 md:gap-2">
+          <button onClick={() => choose('essential')} className="rounded-lg border border-white/15 px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-stone-300 hover:border-white/40 hover:text-white md:rounded-xl md:px-4 md:py-2.5 md:text-xs md:tracking-widest">Reddet</button>
+          <button onClick={() => choose('all')} className="rounded-lg bg-red-900 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white hover:bg-red-800 md:rounded-xl md:px-4 md:py-2.5 md:text-xs md:tracking-widest">Kabul</button>
         </div>
       </div>
     </div>

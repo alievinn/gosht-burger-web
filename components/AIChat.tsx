@@ -6,13 +6,17 @@ import { db } from '../services/firebase';
 
 interface Message { role: 'user' | 'assistant'; content: string; }
 
-const SYS = "Sen Gosht Burger'in yapay zeka asistanisin. Batman sehrinin en iyi premium burger ve steak restorani. Turkce yanitle, kisaca ve yardimci ol. Menu: Gosht Burger, Smash Burger, BBQ Burger, Crispy Chicken, Vejetaryen Burger, Steak, Parmak Patates, Milkshake. Calisma saatleri 11:00-23:00.";
 
 export const AIChat: React.FC = () => {
   const [open, setOpen] = useState(false);
-  const [msgs, setMsgs] = useState<Message[]>([{ role: 'assistant', content: 'Merhaba! Gosht Burger yapay zeka asistani. Size nasil yardimci olabilirim?' }]);
+  const [msgs, setMsgs] = useState<Message[]>([{ role: 'assistant', content: 'Merhaba! Ben Gosht Burger asistanıyım. Menü, fiyatlar, çalışma saatleri ya da sipariş hakkında sorabilirsiniz.' }]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const o = () => setOpen(true);
+    window.addEventListener('gosht:open-chat', o);
+    return () => window.removeEventListener('gosht:open-chat', o);
+  }, []);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs]);
 
@@ -39,7 +43,7 @@ export const AIChat: React.FC = () => {
   return (
     <>
       <motion.button onClick={() => setOpen(o => !o)}
-        className="fixed bottom-8 right-6 z-50 w-14 h-14 bg-red-900 rounded-full shadow-2xl flex items-center justify-center text-white border-2 border-red-700"
+        className="hidden lg:flex fixed bottom-8 right-6 z-50 w-14 h-14 bg-red-900 rounded-full shadow-2xl items-center justify-center text-white border-2 border-red-700"
         whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.95 }}>
         <AnimatePresence mode="wait">
           {open ? <motion.div key="x" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }}><X size={22} /></motion.div>
@@ -49,11 +53,11 @@ export const AIChat: React.FC = () => {
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: 20, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-28 right-6 z-50 w-80 max-w-[calc(100vw-24px)] bg-stone-900 border border-white/10 rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: '70vh' }}>
+            className="fixed bottom-24 lg:bottom-28 right-3 lg:right-6 z-[70] w-80 max-w-[calc(100vw-24px)] bg-stone-900 border border-white/10 rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: '70vh' }}>
             <div className="flex items-center gap-3 px-4 py-3 bg-red-900/20 border-b border-white/10 shrink-0">
               <div className="w-8 h-8 bg-red-900 rounded-full flex items-center justify-center">🍔</div>
-              <div><p className="text-white text-sm font-bold">Gosht AI</p><p className="text-stone-500 text-[10px]">Aninda yanitliyorum</p></div>
-              <button onClick={() => setOpen(false)} className="ml-auto text-stone-500 hover:text-white"><ChevronDown size={18} /></button>
+              <div><p className="text-white text-sm font-bold">Gosht AI</p><p className="text-stone-500 text-[10px]">Anında yanıtlıyorum</p></div>
+              <button onClick={() => setOpen(false)} aria-label="Sohbeti kapat" className="ml-auto p-1 text-stone-500 hover:text-white"><ChevronDown size={18} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
               {msgs.map((m, i) => (

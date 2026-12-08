@@ -8,6 +8,7 @@ import { motion } from 'motion/react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { useSiteContent } from '../content/siteContent';
+import { useIsMobile } from './useIsMobile';
 
 interface FranchiseProps {
   onOpenFranchise: () => void;
@@ -21,6 +22,8 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const { franchisePage: fp } = useSiteContent();
+  const isMobile = useIsMobile();
+  const [showAllSupport, setShowAllSupport] = useState(false);
 
   useEffect(() => {
     const settingsRef = doc(db, 'settings', 'siteConfig');
@@ -32,10 +35,10 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
     return () => unsubscribe();
   }, []);
 
-  const fade = { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.6 } };
+  const fade = isMobile ? {} : { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.6 } };
 
   return (
-    <section id="franchise" className="relative overflow-hidden bg-stone-950 py-24 md:py-32 scroll-mt-28">
+    <section id="franchise" className="relative overflow-hidden bg-stone-950 py-16 md:py-32 scroll-mt-28">
       <div className="absolute top-0 left-1/2 -translate-x-1/2 h-px w-full bg-gradient-to-r from-transparent via-stone-800 to-transparent" />
       <div className="absolute -top-40 right-0 h-[500px] w-[500px] rounded-full bg-red-900/10 blur-[140px]" />
 
@@ -88,7 +91,7 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
         </div>
 
         {/* Neden GOSHT */}
-        <motion.div {...fade} className="mt-28">
+        <motion.div {...fade} className="mt-16 md:mt-28">
           <h3 className="mb-10 font-serif text-3xl tracking-tight text-white md:text-4xl">{settings?.franchiseWhyTitle || 'Neden Gosht Burger?'}</h3>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {fp.why.map(({ title, desc }, i) => { const Icon = WHY_ICONS[i % WHY_ICONS.length]; return (
@@ -105,13 +108,13 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
 
         {/* Destek paketi + aradığımız ortak */}
         {(fp.showSupport || fp.showPartner) && (
-        <div className="mt-24 grid grid-cols-1 gap-8 lg:grid-cols-5">
-          {fp.showSupport && <motion.div {...fade} className={`rounded-3xl border border-white/5 bg-stone-900/50 p-8 md:p-10 ${fp.showPartner ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
+        <div className="mt-16 md:mt-24 grid grid-cols-1 gap-5 md:gap-8 lg:grid-cols-5">
+          {fp.showSupport && <motion.div {...fade} className={`rounded-3xl border border-white/5 bg-stone-900/50 p-6 md:p-10 ${fp.showPartner ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
             <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-500">Merkez desteği</span>
-            <h3 className="mt-3 mb-8 font-serif text-3xl text-white">Size sunduklarımız</h3>
+            <h3 className="mt-3 mb-6 md:mb-8 font-serif text-2xl md:text-3xl text-white">Size sunduklarımız</h3>
             <div className="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2">
               {fp.support.map(({ title, desc }, i) => { const Icon = SUPPORT_ICONS[i % SUPPORT_ICONS.length]; return (
-                <div key={i} className="flex gap-4">
+                <div key={i} className={`flex gap-4 ${!showAllSupport && i >= 3 ? 'hidden sm:flex' : ''}`}>
                   <Icon size={20} className="mt-0.5 shrink-0 text-amber-500" />
                   <div>
                     <h4 className="mb-1 text-sm font-semibold text-white">{title}</h4>
@@ -120,10 +123,17 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
                 </div>
               ); })}
             </div>
+            {fp.support.length > 3 && (
+              <button onClick={() => setShowAllSupport(v => !v)} aria-expanded={showAllSupport}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 py-3 text-xs font-bold uppercase tracking-widest text-stone-300 sm:hidden">
+                {showAllSupport ? 'Daha az göster' : `Tümünü gör (${fp.support.length})`}
+                <Plus size={14} className={`transition-transform ${showAllSupport ? 'rotate-45' : ''}`} />
+              </button>
+            )}
           </motion.div>}
-          {fp.showPartner && <motion.div {...fade} className={`rounded-3xl bg-gradient-to-br from-red-900 via-red-950 to-stone-950 p-8 md:p-10 ${fp.showSupport ? 'lg:col-span-2' : 'lg:col-span-5'}`}>
+          {fp.showPartner && <motion.div {...fade} className={`rounded-3xl bg-gradient-to-br from-red-900 via-red-950 to-stone-950 p-6 md:p-10 ${fp.showSupport ? 'lg:col-span-2' : 'lg:col-span-5'}`}>
             <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-300">İş ortağı profili</span>
-            <h3 className="mt-3 mb-8 font-serif text-3xl text-white">Kimlerle çalışıyoruz?</h3>
+            <h3 className="mt-3 mb-6 md:mb-8 font-serif text-2xl md:text-3xl text-white">Kimlerle çalışıyoruz?</h3>
             <ul className="space-y-5">
               {fp.partner.map((text, i) => { const Icon = PARTNER_ICONS[i % PARTNER_ICONS.length]; return (
                 <li key={i} className="flex items-start gap-4">
@@ -137,8 +147,8 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
         )}
 
         {/* Süreç */}
-        <motion.div {...fade} className="mt-24">
-          <h3 className="mb-12 font-serif text-3xl tracking-tight text-white md:text-4xl">Başvuru süreci</h3>
+        <motion.div {...fade} className="mt-16 md:mt-24">
+          <h3 className="mb-8 md:mb-12 font-serif text-2xl tracking-tight text-white md:text-4xl">Başvuru süreci</h3>
           <ol className={`grid grid-cols-1 gap-8 md:gap-6 ${({ 2: 'md:grid-cols-2', 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-5', 6: 'md:grid-cols-3' } as Record<number, string>)[fp.steps.length] || 'md:grid-cols-4'}`}>
             {fp.steps.map((s, i) => (
               <li key={i} className="relative">
@@ -154,7 +164,7 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
         </motion.div>
 
         {/* SSS */}
-        {fp.showFaq && <motion.div {...fade} className="mt-24 grid grid-cols-1 gap-10 lg:grid-cols-3">
+        {fp.showFaq && <motion.div {...fade} className="mt-16 md:mt-24 grid grid-cols-1 gap-6 md:gap-10 lg:grid-cols-3">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.3em] text-red-500">Merak edilenler</span>
             <h3 className="mt-3 font-serif text-3xl text-white md:text-4xl">Sıkça sorulan sorular</h3>
@@ -165,7 +175,7 @@ export const Franchise: React.FC<FranchiseProps> = ({ onOpenFranchise }) => {
               <div key={i}>
                 <button onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i}
                   className="flex w-full items-center justify-between gap-6 py-5 text-left">
-                  <span className="font-medium text-white">{f.q}</span>
+                  <span className="text-sm font-medium text-white md:text-base">{f.q}</span>
                   <Plus size={18} className={`shrink-0 text-red-500 transition-transform duration-300 ${openFaq === i ? 'rotate-45' : ''}`} />
                 </button>
                 {openFaq === i && <p className="pb-5 pr-10 text-sm font-light leading-relaxed text-stone-400">{f.a}</p>}
