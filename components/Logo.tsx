@@ -1,30 +1,36 @@
 import React from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { useColorMode } from '../content/siteContent';
 
 interface LogoProps { className?: string; size?: 'sm' | 'md' | 'lg'; }
 
+// Varsayılan: şeffaf arka planlı GOSHT logosu (açık modda koyu yazılı sürüm).
+// Admin panelinden yeni bir logo yüklenirse (updatedAt alanı olan kayıt) o kullanılır.
 export const Logo: React.FC<LogoProps> = ({ className = '', size = 'md' }) => {
   const [customLogo, setCustomLogo] = React.useState<string | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const { mode } = useColorMode();
 
   React.useEffect(() => {
     const unsub = onSnapshot(doc(db, 'settings', 'logo'), (snapshot) => {
-      if (snapshot.exists()) setCustomLogo((snapshot.data() as any).logo || null);
-      else setCustomLogo(null);
-      setIsLoading(false);
-    }, () => setIsLoading(false));
+      const d = snapshot.exists() ? (snapshot.data() as { logo?: string | null; updatedAt?: number }) : null;
+      setCustomLogo(d?.logo && d.updatedAt ? d.logo : null);
+    }, () => setCustomLogo(null));
     return () => unsub();
   }, []);
 
   const sizes = {
-    sm: { container: 'h-16', text: 'text-3xl', burgerText: 'text-[9px]', img: 'h-14' },
-    md: { container: 'h-28', text: 'text-6xl', burgerText: 'text-[14px]', img: 'h-24' },
-    lg: { container: 'h-44', text: 'text-9xl', burgerText: 'text-[24px]', img: 'h-40' },
+    sm: 'h-12',
+    md: 'h-14 md:h-[4.5rem]',
+    lg: 'h-28 md:h-32',
   };
 
-  const currentSize = sizes[size];
-  if (isLoading) return <div className={`${currentSize.container} ${className} w-32 animate-pulse bg-white/5 rounded-xl`}></div>;
+  const src = customLogo || (mode === 'light' ? '/images/brand/logo-dark.webp' : '/images/brand/logo.webp');
 
-  return <div className={`flex items-center ${className} ${currentSize.container} drop-shadow-2xl`}>{customLogo ? <img src={customLogo} alt="Gosht Logo" className={`${currentSize.img} w-auto object-contain`} /> : <div className="flex flex-col items-center justify-center leading-none"><span className={`${currentSize.text} font-black serif tracking-tighter text-white`}>GOSHT</span><span className={`${currentSize.burgerText} font-bold serif text-red-600 uppercase tracking-[0.3em] mt-1`}>BURGER</span></div>}</div>;
+  return (
+    <div className={`flex items-center ${className}`}>
+      <img src={src} alt="GOSHT Burger" width={480} height={308}
+        className={`${sizes[size]} w-auto max-w-none object-contain ${mode === 'light' ? '' : 'drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)]'}`} />
+    </div>
+  );
 };

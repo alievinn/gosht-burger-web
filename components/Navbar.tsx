@@ -41,7 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({ cartCount = 0, onOpenCart, onOpe
 
   useEffect(() => {
     const unsubLogo = onSnapshot(doc(db, 'settings', 'logo'), (snapshot) => {
-      const logo = snapshot.exists() ? (snapshot.data() as { logo?: string }).logo : null;
+      const d = snapshot.exists() ? (snapshot.data() as { logo?: string | null; updatedAt?: number }) : null;
+      const logo = d?.logo && d.updatedAt ? d.logo : null; // yalnızca admin panelinden yeni yüklenen logo
       if (logo) {
         let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
         if (!link) {
@@ -79,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({ cartCount = 0, onOpenCart, onOpe
     }`}>
       <div className="container mx-auto px-6 flex justify-between items-center">
         {/* Brand / Logo Area */}
-        <a href="#home" className="flex items-center group cursor-pointer">
+        <a href="#home" className="flex items-center group cursor-pointer shrink-0 mr-6 xl:mr-10" aria-label="GOSHT Burger ana sayfa">
           <Logo size="md" className="group-hover:scale-105 transition-transform duration-500" />
         </a>
 

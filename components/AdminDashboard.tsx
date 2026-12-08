@@ -356,7 +356,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
       setVisitorError(err?.code === 'permission-denied' ? 'Firestore kuralları "visits" koleksiyonunu okumaya izin vermiyor.' : 'Ziyaret verileri yüklenemedi.');
       setVisitorLoading(false);
     });
-    onSnapshot(doc(db, 'settings', 'logo'), snap => { if(snap.exists()) setSiteLogo(snap.data().logo || null); });
+    onSnapshot(doc(db, 'settings', 'logo'), snap => { const d = snap.exists() ? snap.data() : null; setSiteLogo(d && d.updatedAt ? (d.logo || null) : null); });
     onSnapshot(doc(db, 'settings', 'siteConfig'), snap => { if(snap.exists()) setSiteSettings(prev => ({...prev, ...snap.data()})); });
     const unsubCoupons = onSnapshot(couponsQuery, (snapshot) => {
       setCoupons(snapshot.docs.map((docItem) => ({
@@ -481,7 +481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         
         try {
           // Doğrudan Firebase'e yaz
-          await setDoc(doc(db, 'settings', 'logo'), { logo: base64String });
+          await setDoc(doc(db, 'settings', 'logo'), { logo: base64String, updatedAt: Date.now() });
           window.dispatchEvent(new Event('logo-updated'));
           console.log("Logo Firebase'e yüklendi!");
         } catch (err) {
@@ -495,11 +495,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const resetLogo = async () => {
     if (window.confirm('Logoyu varsayılana döndürmek istediğinize emin misiniz?')) {
       try {
-        await fetch('/api/logo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ logo: null })
-        });
+        await setDoc(doc(db, 'settings', 'logo'), { logo: null, updatedAt: null });
         setSiteLogo(null);
         window.dispatchEvent(new Event('logo-updated'));
       } catch (error) {
@@ -519,7 +515,7 @@ const saveSettings = async () => {
     );
 
     if (siteLogo) {
-      await setDoc(doc(db, 'settings', 'logo'), { logo: siteLogo }, { merge: true });
+      await setDoc(doc(db, 'settings', 'logo'), { logo: siteLogo, updatedAt: Date.now() }, { merge: true });
     }
 
     if (heroBg) {
@@ -2178,8 +2174,8 @@ const saveChanges = async (updated: MenuItem[]) => {
                   
                   <div className="flex flex-col md:flex-row gap-12 items-center">
                     <div className="w-56 h-56 bg-stone-950 border border-white/5 rounded-3xl overflow-hidden flex items-center justify-center p-6 shadow-inner group">
-                      {siteLogo ? (
-                        <img src={siteLogo} alt="Site Logo" className="max-w-full max-h-full object-contain group-hover:scale-110 transition-transform duration-700" />
+                      {(siteLogo || true) ? (
+                        <img src={siteLogo || '/images/brand/logo.webp'} alt="Site Logo" className="max-w-full max-h-full object-contain group-hover:scale-110 transition-transform duration-700" />
                       ) : (
                         <div className="text-center">
                           <p className="text-[10px] text-stone-700 uppercase tracking-[0.2em] font-bold mb-4">Varsayılan Logo</p>
