@@ -30,3 +30,17 @@ export async function uploadVideo(file: File, onProgress?: (percent: number) => 
   });
   return blob.url;
 }
+
+/** Videoyu depodan siler. Görseller (veritabanında saklananlar) için bir şey yapmaz. */
+export async function deleteStoredMedia(url?: string | null): Promise<void> {
+  if (!url || !/\.blob\.vercel-storage\.com\//i.test(url)) return;
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) return;
+  try {
+    await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: 'delete', url }),
+    });
+  } catch { /* depodan silinemese de kayıt kaldırılmış olur */ }
+}
