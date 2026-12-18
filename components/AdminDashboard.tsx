@@ -57,7 +57,7 @@ import {
 import { MENU_ITEMS } from '../constants';
 import { motion } from 'motion/react';
 import { AppearanceSettings } from './AppearanceSettings';
-import { uploadVideo, isVideoUrl, MAX_VIDEO_MB } from '../services/mediaUpload';
+import { uploadVideo, isVideoUrl, MAX_VIDEO_MB, LARGE_VIDEO_MB } from '../services/mediaUpload';
 
 // Görseli tarayıcıda küçültür (Firestore belge sınırı ~1 MB olduğu için)
 const compressImage = (file: File, maxSide = 1920, quality = 0.82): Promise<string> =>
@@ -459,6 +459,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'bg' | 'slide') => {
     const file = e.target.files?.[0]; e.target.value = '';
     if (!file) return;
+    const sizeMb = file.size / 1024 / 1024;
+    if (sizeMb > LARGE_VIDEO_MB && !window.confirm(
+      `Bu video ${Math.round(sizeMb)} MB. Büyük videolar:\n\n` +
+      `• Sitenin açılışını yavaşlatır (özellikle mobil veride)\n` +
+      `• Ücretsiz aylık 10 GB izlenme kotasını hızlı bitirir (her ziyaretçi videoyu indirir)\n\n` +
+      `Kalite kaybı olmadan küçültmek için videoyu sıkıştırıp öyle yüklemeniz önerilir. Yine de yüklensin mi?`
+    )) return;
     setMediaError(null); setMediaBusy({ target, pct: 0 });
     try {
       const url = await uploadVideo(file, pct => setMediaBusy({ target, pct }));
@@ -2356,7 +2363,7 @@ const saveChanges = async (updated: MenuItem[]) => {
                         </div>
                         {heroBg && <button onClick={resetHeroBg} className="text-stone-500 hover:text-red-400 text-xs transition-colors">Varsayılana dön</button>}
                       </div>
-                      <p className="text-stone-600 text-xs">Video: MP4, en fazla {MAX_VIDEO_MB} MB. En iyi sonuç için 5–15 saniyelik, 1080p veya 720p, sessiz bir video kullanın.</p>
+                      <p className="text-stone-600 text-xs">Video: MP4, en fazla {MAX_VIDEO_MB} MB. Hızlı açılış için {LARGE_VIDEO_MB} MB altı, 1080p, sessiz bir video önerilir.</p>
                       {mediaError && <p className="text-red-400 text-xs">{mediaError}</p>}
                     </div>
                   </div>
@@ -2390,7 +2397,7 @@ const saveChanges = async (updated: MenuItem[]) => {
 
                                 <div className="bg-stone-900 p-10 border border-white/5 rounded-3xl shadow-2xl">
                   <div className="flex items-center gap-4 mb-10"><div className="w-10 h-10 bg-red-900/20 rounded-xl flex items-center justify-center border border-red-900/30"><Upload size={20} className="text-red-600" /></div><h4 className="text-white serif text-2xl tracking-tight">Slider Görselleri</h4></div>
-                  <p className="text-stone-400 text-sm font-light mb-8">Ana sayfada gösterilecek slider görsellerini ve videolarını buradan yönetin. Görseller 5 saniyede bir geçer; video slaytı bitince sonrakine geçilir. Video: MP4, en fazla {MAX_VIDEO_MB} MB, kısa ve sessiz olması önerilir.</p>
+                  <p className="text-stone-400 text-sm font-light mb-8">Ana sayfada gösterilecek slider görsellerini ve videolarını buradan yönetin. Görseller 5 saniyede bir geçer; video slaytı bitince sonrakine geçilir. Video: MP4, en fazla {MAX_VIDEO_MB} MB; hızlı açılış için {LARGE_VIDEO_MB} MB altı önerilir.</p>
                   {mediaError && <p className="text-red-400 text-xs -mt-4 mb-6">{mediaError}</p>}
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
                     {heroSlides.map((slide,i)=>(
