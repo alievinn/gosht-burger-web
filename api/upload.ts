@@ -29,7 +29,9 @@ export default async function handler(req: any, res: any) {
         await assertAdmin(clientPayload);
         return {
           allowedContentTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
-          maximumSizeInBytes: 50 * 1024 * 1024,
+          maximumSizeInBytes: 500 * 1024 * 1024,
+          // Büyük videoların parça parça yüklenmesi uzun sürebilir: izin 1 saat geçerli
+          validUntil: Date.now() + 60 * 60 * 1000,
           addRandomSuffix: true,
           cacheControlMaxAge: 60 * 60 * 24 * 365,
         };
