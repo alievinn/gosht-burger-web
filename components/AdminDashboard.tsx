@@ -8,6 +8,7 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
+  getDoc,
   query,
   onSnapshot,
   orderBy,
@@ -38,7 +39,8 @@ import {
   Star,
   TrendingUp,
   Ticket,
-  Sparkles
+  Sparkles,
+  Film
 } from 'lucide-react';
 import {
   MenuItem,
@@ -55,6 +57,26 @@ import {
 import { MENU_ITEMS } from '../constants';
 import { motion } from 'motion/react';
 import { AppearanceSettings } from './AppearanceSettings';
+import { uploadVideo, isVideoUrl, MAX_VIDEO_MB } from '../services/mediaUpload';
+
+// Görseli tarayıcıda küçültür (Firestore belge sınırı ~1 MB olduğu için)
+const compressImage = (file: File, maxSide = 1920, quality = 0.82): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let q = quality, out = c.toDataURL('image/webp', q);
+      while (out.length > 900_000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/webp', q); }
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Görsel okunamadı')); };
+    img.src = url;
+  });
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -254,9 +276,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         }
 
         try {
-          const heroBgRes = await fetch('/api/hero-bg');
-          const heroBgData = await heroBgRes.json();
-          setHeroBg(heroBgData.heroBg);
+          const heroBgSnap = await getDoc(doc(db, 'settings', 'heroBg'));
+          setHeroBg((heroBgSnap.data()?.heroBg as string) || null);
         } catch (e) {
           console.error('Hero background load error:', e);
         }
@@ -390,9 +411,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
         const logoData = await logoRes.json();
         setSiteLogo(logoData.logo);
 
-        const heroBgRes = await fetch('/api/hero-bg');
-        const heroBgData = await heroBgRes.json();
-        setHeroBg(heroBgData.heroBg);
+        const heroBgSnap = await getDoc(doc(db, 'settings', 'heroBg'));
+        setHeroBg((heroBgSnap.data()?.heroBg as string) || null);
 
         const settingsRes = await fetch('/api/settings');
         const settingsData = await settingsRes.json();
@@ -419,28 +439,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
       window.removeEventListener('settings-updated', handleRefresh);
     };
   }, []);
-  const handleHeroBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64 = reader.result as string;
-        try {
-          const res = await fetch('/api/hero-bg', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ heroBg: base64 })
-          });
-          if (res.ok) {
-            setHeroBg(base64);
-            window.dispatchEvent(new CustomEvent('hero-bg-updated'));
-          }
-        } catch (err) {
-          console.error("Hero BG upload error:", err);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+  const [mediaBusy, setMediaBusy] = useState<{ target: 'bg' | 'slide'; pct: number } | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+
+  const saveHeroBg = async (value: string | null) => {
+    await setDoc(doc(db, 'settings', 'heroBg'), { heroBg: value, updatedAt: Date.now() }, { merge: true });
+    setHeroBg(value);
+    window.dispatchEvent(new CustomEvent('hero-bg-updated'));
+  };
+
+  const handleHeroBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    setMediaError(null);
+    try { await saveHeroBg(await compressImage(file)); }
+    catch (err: any) { console.error('Hero BG upload error:', err); setMediaError('Görsel kaydedilemedi: ' + (err?.message || 'bilinmeyen hata')); }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'bg' | 'slide') => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    setMediaError(null); setMediaBusy({ target, pct: 0 });
+    try {
+      const url = await uploadVideo(file, pct => setMediaBusy({ target, pct }));
+      if (target === 'bg') await saveHeroBg(url);
+      else await addDoc(collection(db, 'heroSlides'), { url, type: 'video', order: heroSlides.length + Math.random() });
+    } catch (err: any) {
+      console.error('Video upload error:', err);
+      setMediaError('Video yüklenemedi: ' + (err?.message || 'bilinmeyen hata'));
+    } finally { setMediaBusy(null); }
   };
 
   const handleSettingsImageUpload = (e: React.ChangeEvent<HTMLInputElement>, field: 'aboutImage1' | 'aboutImage2' | 'franchiseImage') => {
@@ -456,19 +483,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   };
 
   const resetHeroBg = async () => {
-    try {
-      const res = await fetch('/api/hero-bg', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ heroBg: null })
-      });
-      if (res.ok) {
-        setHeroBg(null);
-        window.dispatchEvent(new CustomEvent('hero-bg-updated'));
-      }
-    } catch (e) {
-      console.error("Error resetting hero bg:", e);
-    }
+    try { await saveHeroBg(null); } catch (e) { console.error('Error resetting hero bg:', e); }
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2306,8 +2321,11 @@ const saveChanges = async (updated: MenuItem[]) => {
                   
                   <div className="flex flex-col md:flex-row gap-12 items-center">
                     <div className="w-full md:w-72 h-40 bg-stone-950 border border-white/5 rounded-3xl overflow-hidden flex items-center justify-center shadow-inner group">
-                      {heroBg ? (
+                      {heroBg ? (isVideoUrl(heroBg) ? (
+                        <video src={heroBg} autoPlay muted loop playsInline className="w-full h-full object-cover" />
+                      ) : (
                         <img src={heroBg} alt="Hero Background" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000" />
+                      )
                       ) : (
                         <div className="text-center">
                           <p className="text-[10px] text-stone-700 uppercase tracking-[0.2em] font-bold mb-4">Varsayılan Görsel</p>
@@ -2319,19 +2337,27 @@ const saveChanges = async (updated: MenuItem[]) => {
                     </div>
                     
                     <div className="flex-1 space-y-6">
-                      <p className="text-stone-400 text-sm font-light leading-relaxed">Ana sayfadaki (Hero section) arka plan görselini buradan değiştirebilirsiniz. Yüksek çözünürlüklü görseller tercih ediniz.</p>
-                      
-                      <div className="relative inline-block">
-                        <button className="bg-red-900 text-white px-8 py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:bg-red-800 transition-all shadow-lg shadow-red-900/20">
-                          Yeni Görsel Yükle
-                        </button>
-                        <input 
-                          type="file" 
-                          accept="image/*"
-                          onChange={handleHeroBgUpload}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
+                      <p className="text-stone-400 text-sm font-light leading-relaxed">Ana sayfanın arka planı için görsel veya video yükleyin. Slider'a görsel/video eklenmemişse bu arka plan gösterilir. Video sessiz ve döngüde oynar.</p>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="relative inline-block">
+                          <button className="bg-red-900 text-white px-8 py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:bg-red-800 transition-all shadow-lg shadow-red-900/20">
+                            Görsel Yükle
+                          </button>
+                          <input type="file" accept="image/*" onChange={handleHeroBgUpload} disabled={!!mediaBusy}
+                            className="absolute inset-0 opacity-0 cursor-pointer" />
+                        </div>
+                        <div className="relative inline-block">
+                          <button className="inline-flex items-center gap-2 border border-red-900/60 text-white px-8 py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:bg-red-900/30 transition-all">
+                            <Film size={14} /> {mediaBusy?.target === 'bg' ? `Yükleniyor %${mediaBusy.pct}` : 'Video Yükle'}
+                          </button>
+                          <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => handleVideoUpload(e, 'bg')} disabled={!!mediaBusy}
+                            className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-wait" />
+                        </div>
+                        {heroBg && <button onClick={resetHeroBg} className="text-stone-500 hover:text-red-400 text-xs transition-colors">Varsayılana dön</button>}
                       </div>
+                      <p className="text-stone-600 text-xs">Video: MP4, en fazla {MAX_VIDEO_MB} MB. En iyi sonuç için 5–15 saniyelik, 1080p veya 720p, sessiz bir video kullanın.</p>
+                      {mediaError && <p className="text-red-400 text-xs">{mediaError}</p>}
                     </div>
                   </div>
                 </div>
@@ -2364,11 +2390,15 @@ const saveChanges = async (updated: MenuItem[]) => {
 
                                 <div className="bg-stone-900 p-10 border border-white/5 rounded-3xl shadow-2xl">
                   <div className="flex items-center gap-4 mb-10"><div className="w-10 h-10 bg-red-900/20 rounded-xl flex items-center justify-center border border-red-900/30"><Upload size={20} className="text-red-600" /></div><h4 className="text-white serif text-2xl tracking-tight">Slider Görselleri</h4></div>
-                  <p className="text-stone-400 text-sm font-light mb-8">Ana sayfada gösterilecek slider görsellerini buradan yönetin. Sağ-sol ok ile geçiş, 5 saniyede otomatik ilerleme.</p>
+                  <p className="text-stone-400 text-sm font-light mb-8">Ana sayfada gösterilecek slider görsellerini ve videolarını buradan yönetin. Görseller 5 saniyede bir geçer; video slaytı bitince sonrakine geçilir. Video: MP4, en fazla {MAX_VIDEO_MB} MB, kısa ve sessiz olması önerilir.</p>
+                  {mediaError && <p className="text-red-400 text-xs -mt-4 mb-6">{mediaError}</p>}
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
                     {heroSlides.map((slide,i)=>(
                       <div key={slide.id} className="relative group aspect-video bg-stone-950 rounded-2xl overflow-hidden border border-white/5">
-                        <img src={slide.url} alt={"Slide "+(i+1)} className="w-full h-full object-cover"/>
+                        {isVideoUrl(slide.url)
+                          ? <video src={slide.url} autoPlay muted loop playsInline className="w-full h-full object-cover"/>
+                          : <img src={slide.url} alt={"Slide "+(i+1)} className="w-full h-full object-cover"/>}
+                        {isVideoUrl(slide.url) && <div className="absolute top-2 right-2 flex items-center gap-1 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-bold text-white"><Film size={11}/> VİDEO</div>}
                         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                           <button onClick={async()=>{await deleteDoc(doc(db,'heroSlides',slide.id));}} className="w-9 h-9 bg-red-900 rounded-xl flex items-center justify-center text-white"><Trash2 size={16}/></button>
                         </div>
@@ -2379,13 +2409,22 @@ const saveChanges = async (updated: MenuItem[]) => {
                       <div className="relative aspect-video bg-stone-950 rounded-2xl border border-dashed border-white/10 flex items-center justify-center hover:border-red-900/50 transition-colors">
                         <div className="text-center pointer-events-none"><Plus size={24} className="text-stone-600 mx-auto mb-1"/><p className="text-stone-600 text-xs">Görsel Ekle</p></div>
                         <input type="file" accept="image/*" multiple className="absolute inset-0 opacity-0 cursor-pointer" onChange={async(e)=>{
-                          for(const file of Array.from(e.target.files||[])){const reader=new FileReader();reader.onloadend=async()=>{await addDoc(collection(db,'heroSlides'),{url:reader.result,order:heroSlides.length+Math.random()});};reader.readAsDataURL(file);}
-                          e.target.value='';
+                          const files=Array.from(e.target.files||[]); e.target.value=''; setMediaError(null);
+                          for(const file of files){ try{ const url=await compressImage(file); await addDoc(collection(db,'heroSlides'),{url,type:'image',order:heroSlides.length+Math.random()}); }catch(err:any){ setMediaError('Görsel eklenemedi: '+(err?.message||'bilinmeyen hata')); } }
                         }}/>
                       </div>
                     )}
+                    {heroSlides.length<8&&(
+                      <div className="relative aspect-video bg-stone-950 rounded-2xl border border-dashed border-red-900/40 flex items-center justify-center hover:border-red-900 transition-colors">
+                        <div className="text-center pointer-events-none">
+                          <Film size={24} className="text-red-700 mx-auto mb-1"/>
+                          <p className="text-stone-400 text-xs">{mediaBusy?.target==='slide' ? `Yükleniyor %${mediaBusy.pct}` : 'Video Ekle'}</p>
+                        </div>
+                        <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={!!mediaBusy} className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-wait" onChange={e=>handleVideoUpload(e,'slide')}/>
+                      </div>
+                    )}
                   </div>
-                  {heroSlides.length===0&&<p className="text-stone-600 text-xs text-center mt-2">Görsel eklenmediğinde varsayılan görseller kullanılır.</p>}
+                  {heroSlides.length===0&&<p className="text-stone-600 text-xs text-center mt-2">Slider boşken "Ana Sayfa Arka Planı" veya varsayılan görsel gösterilir.</p>}
                 </div>
 
                 <div className="bg-stone-900 p-10 border border-white/5 rounded-3xl shadow-2xl">
