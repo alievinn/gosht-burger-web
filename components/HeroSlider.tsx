@@ -6,7 +6,9 @@ import { db } from '../services/firebase';
 import { isVideoUrl } from '../services/mediaUpload';
 
 interface Slide { id: string; url: string; order: number; }
-const DEFAULTS = ['/images/hero-burgerler.webp'];
+const DEFAULT_DESKTOP = '/images/hero-arkaplan-desktop.webp';
+const DEFAULT_MOBILE = '/images/hero-arkaplan-mobile.webp';
+const DEFAULTS = [DEFAULT_DESKTOP];
 
 export const HeroSlider: React.FC = () => {
   const [slides, setSlides] = useState<string[]>(DEFAULTS);
@@ -45,7 +47,14 @@ export const HeroSlider: React.FC = () => {
               aria-label="Gosht Burger tanıtım videosu"
               className="w-full h-full object-cover object-center opacity-70"/>
           ) : (
-            <img src={slides[index]} alt="Gosht Burger imza burgerleri" fetchPriority="high" className="w-full h-full object-cover object-center opacity-70"/>
+            slides[index] === DEFAULT_DESKTOP ? (
+              <picture>
+                <source media="(max-width: 767px)" srcSet={DEFAULT_MOBILE} />
+                <img src={DEFAULT_DESKTOP} alt="Gosht Burger imza burgerleri" fetchPriority="high" className="w-full h-full object-cover object-center opacity-80"/>
+              </picture>
+            ) : (
+              <img src={slides[index]} alt="Gosht Burger imza burgerleri" fetchPriority="high" className="w-full h-full object-cover object-center opacity-70"/>
+            )
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-stone-950/80 via-stone-950/30 to-stone-950"/>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]"/>

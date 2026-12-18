@@ -57,7 +57,7 @@ import {
 import { MENU_ITEMS } from '../constants';
 import { motion } from 'motion/react';
 import { AppearanceSettings } from './AppearanceSettings';
-import { uploadVideo, isVideoUrl, MAX_VIDEO_MB, LARGE_VIDEO_MB } from '../services/mediaUpload';
+import { uploadVideo, isVideoUrl, deleteStoredMedia, MAX_VIDEO_MB, LARGE_VIDEO_MB } from '../services/mediaUpload';
 
 // Görseli tarayıcıda küçültür (Firestore belge sınırı ~1 MB olduğu için)
 const compressImage = (file: File, maxSide = 1920, quality = 0.82): Promise<string> =>
@@ -490,7 +490,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ isOpen, onClose 
   };
 
   const resetHeroBg = async () => {
-    try { await saveHeroBg(null); } catch (e) { console.error('Error resetting hero bg:', e); }
+    if (!window.confirm('Ana sayfa arka planı kaldırılsın mı? Yerine varsayılan görsel gösterilir.')) return;
+    try { const old = heroBg; await saveHeroBg(null); await deleteStoredMedia(old); } catch (e) { console.error('Error resetting hero bg:', e); }
+  };
+
+  const removeSlide = async (slide: { id: string; url: string }) => {
+    const kind = isVideoUrl(slide.url) ? 'video' : 'görsel';
+    if (!window.confirm(`Bu ${kind} slider'dan kaldırılsın mı?`)) return;
+    try { await deleteDoc(doc(db, 'heroSlides', slide.id)); await deleteStoredMedia(slide.url); }
+    catch (err: any) { setMediaError('Kaldırılamadı: ' + (err?.message || 'bilinmeyen hata')); }
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2361,7 +2369,7 @@ const saveChanges = async (updated: MenuItem[]) => {
                           <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => handleVideoUpload(e, 'bg')} disabled={!!mediaBusy}
                             className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-wait" />
                         </div>
-                        {heroBg && <button onClick={resetHeroBg} className="text-stone-500 hover:text-red-400 text-xs transition-colors">Varsayılana dön</button>}
+                        {heroBg && <button onClick={resetHeroBg} className="inline-flex items-center gap-2 border border-white/10 text-stone-300 px-6 py-4 rounded-2xl uppercase text-[10px] tracking-[0.2em] font-bold hover:border-red-700 hover:text-red-400 transition-all"><Trash2 size={14}/> {isVideoUrl(heroBg) ? 'Videoyu Kaldır' : 'Görseli Kaldır'}</button>}
                       </div>
                       <p className="text-stone-600 text-xs">Video: MP4, en fazla {MAX_VIDEO_MB} MB. Hızlı açılış için {LARGE_VIDEO_MB} MB altı, 1080p, sessiz bir video önerilir.</p>
                       {mediaError && <p className="text-red-400 text-xs">{mediaError}</p>}
@@ -2406,9 +2414,10 @@ const saveChanges = async (updated: MenuItem[]) => {
                           ? <video src={slide.url} autoPlay muted loop playsInline className="w-full h-full object-cover"/>
                           : <img src={slide.url} alt={"Slide "+(i+1)} className="w-full h-full object-cover"/>}
                         {isVideoUrl(slide.url) && <div className="absolute top-2 right-2 flex items-center gap-1 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-bold text-white"><Film size={11}/> VİDEO</div>}
-                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <button onClick={async()=>{await deleteDoc(doc(db,'heroSlides',slide.id));}} className="w-9 h-9 bg-red-900 rounded-xl flex items-center justify-center text-white"><Trash2 size={16}/></button>
-                        </div>
+                        <button onClick={()=>removeSlide(slide)} title="Kaldır"
+                          className="absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-lg bg-red-900/90 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg hover:bg-red-700 transition-colors">
+                          <Trash2 size={12}/> Kaldır
+                        </button>
                         <div className="absolute top-2 left-2 w-6 h-6 bg-black/60 rounded-lg flex items-center justify-center text-white text-xs font-bold">{i+1}</div>
                       </div>
                     ))}
