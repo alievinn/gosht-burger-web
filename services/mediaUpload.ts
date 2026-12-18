@@ -5,7 +5,9 @@ import { auth } from './firebase';
 export const isVideoUrl = (u?: string | null): boolean =>
   !!u && (/^data:video\//i.test(u) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(u));
 
-export const MAX_VIDEO_MB = 50;
+export const MAX_VIDEO_MB = 500;
+/** Bu boyutun üstündeki videolarda kota ve hız uyarısı gösterilir. */
+export const LARGE_VIDEO_MB = 50;
 
 /**
  * Videoyu Vercel Blob'a yükler ve herkese açık adresini döner.
@@ -14,7 +16,7 @@ export const MAX_VIDEO_MB = 50;
 export async function uploadVideo(file: File, onProgress?: (percent: number) => void): Promise<string> {
   if (!file.type.startsWith('video/')) throw new Error('Lütfen bir video dosyası seçin (MP4 önerilir).');
   if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-    throw new Error(`Video ${MAX_VIDEO_MB} MB'tan küçük olmalı. 5–15 saniyelik, sıkıştırılmış bir MP4 önerilir.`);
+    throw new Error(`Video ${MAX_VIDEO_MB} MB'tan küçük olmalı (ücretsiz depolama toplam 1 GB).`);
   }
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Video yüklemek için admin olarak giriş yapmalısınız.');
