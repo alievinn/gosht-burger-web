@@ -1,4 +1,5 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { del } from '@vercel/blob';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 // Admin panelinden video yükleme (Vercel Blob, istemciden doğrudan yükleme).
@@ -21,7 +22,17 @@ async function assertAdmin(idToken: string | null) {
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
-    const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as HandleUploadBody;
+    const raw = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    // Kaldırılan videoyu depodan da sil (kotayı boşa harcamasın)
+    if (raw?.action === 'delete') {
+      const authz = String(req.headers?.authorization || '');
+      await assertAdmin(authz.startsWith('Bearer ') ? authz.slice(7) : null);
+      const url = String(raw.url || '');
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//i.test(url)) throw new Error('Geçersiz adres');
+      await del(url);
+      return res.status(200).json({ ok: true });
+    }
+    const body = raw as HandleUploadBody;
     const result = await handleUpload({
       body,
       request: req,
